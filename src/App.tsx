@@ -1,49 +1,59 @@
-import { Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom'
-import { Clapperboard, Video, RotateCcw, LayoutGrid, ArrowUpRight, ShieldCheck } from 'lucide-react'
-import { PhoneFrame } from '@/components/Screen'
+import { Routes, Route, useLocation, useNavigate, Navigate, NavLink } from 'react-router-dom'
+import { Clapperboard, Video, RotateCcw, LayoutGrid, ArrowUpRight, ShieldCheck, Mic, Home, Inbox as InboxIcon, FolderKanban } from 'lucide-react'
 import { useDemo } from '@/state/DemoContext'
+import { Sunburst } from '@/components/Sunburst'
 import { Shoots, Needs, Team, SearchPage, Profile } from '@/pages/creator1'
 import { Brief } from '@/pages/brief'
 import { Offers, Contract, Pay, Project, Chat, ReviewWork, Rate, Done } from '@/pages/creator2'
 import { Join, Inbox, Offer, Booked, Submit, Paid } from '@/pages/crew'
+import { cn } from '@/lib/utils'
 
 function Landing() {
   const nav = useNavigate()
   const { resetDemo } = useDemo()
   const cards = [
-    { to: '/c', t: 'Creator app', d: 'Speak your brief, get a crew, pay once into escrow.', I: Clapperboard, bg: 'bg-surface', who: 'Aditi K.' },
-    { to: '/k', t: 'Crew member app', d: 'Get an offer, sign, shoot, and get paid on approval.', I: Video, bg: 'bg-surface', who: 'Kabir Desai' },
+    { to: '/c/brief', t: 'Creator app', d: 'Speak your brief, get a dream team, pay once into escrow.', I: Clapperboard, who: 'Aditi K.', accent: 'text-sage' },
+    { to: '/k', t: 'Crew member app', d: 'Get an offer, sign, shoot, and get paid on approval.', I: Video, who: 'Kabir Desai', accent: 'text-[#E2C29E]' },
   ]
   return (
-    <div className="flex h-full flex-col px-5 pb-6 pt-8">
-      <div className="flex items-center gap-2">
-        <span className="grid h-10 w-10 place-items-center rounded-2xl bg-ink text-onink"><ShieldCheck className="h-5 w-5" aria-hidden /></span>
-        <span className="font-display text-[20px] font-extrabold tracking-tight">Crew</span>
+    <div className="@container no-scrollbar h-full overflow-y-auto">
+      <div className="mx-auto flex min-h-full max-w-[1080px] flex-col px-5 pb-6 pt-8 @2xl:px-10 @2xl:pt-14">
+        <div className="flex items-center gap-2 lg:hidden">
+          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-ink text-onink"><ShieldCheck className="h-5 w-5" aria-hidden /></span>
+          <span className="font-display text-[20px] font-extrabold tracking-tight">Crew</span>
+        </div>
+        <div className="mt-8 @2xl:mt-0 @2xl:flex @2xl:items-center @2xl:justify-between @2xl:gap-10">
+          <div className="max-w-[560px]">
+            <h1 className="text-[34px] font-bold leading-[1.05] tracking-tight @2xl:text-[56px]">Say the shoot. Get the dream team.</h1>
+            <p className="mt-4 text-[15px] text-ink-mute @2xl:text-[18px]">Describe your shoot out loud. Crew finds people free on your date, fits them to your budget, and holds the money in escrow until you approve the work.</p>
+            <button onClick={() => nav('/c/brief')} className="mt-6 inline-flex h-14 items-center gap-3 rounded-full bg-ink pl-6 pr-2 text-[15px] font-semibold text-onink transition hover:bg-ink-soft">
+              Try the voice brief
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-onink text-ink"><Mic className="h-4 w-4" aria-hidden /></span>
+            </button>
+          </div>
+          <Sunburst size={300} className="mx-auto mt-8 hidden @2xl:mt-0 @2xl:block" label="Decorative radial chart">
+            <div><p className="font-display text-[44px] font-bold leading-none">5</p><p className="text-[14px] text-ink-mute">roles, one payment</p></div>
+          </Sunburst>
+        </div>
+        <div className="mt-8 grid gap-3 @2xl:mt-12 @2xl:grid-cols-2 @2xl:gap-4">
+          {cards.map(({ to, t, d, I, who, accent }) => (
+            <button key={to} onClick={() => nav(to)} className="group block w-full rounded-[28px] border border-line bg-surface p-5 text-left transition hover:border-ink/30 active:scale-[.99] @2xl:p-7">
+              <div className="flex items-start justify-between">
+                <span className={cn('grid h-12 w-12 place-items-center rounded-2xl bg-raised', accent)}><I className="h-5 w-5" aria-hidden /></span>
+                <span className="grid h-11 w-11 place-items-center rounded-full bg-raised transition group-hover:rotate-45"><ArrowUpRight className="h-5 w-5" aria-hidden /></span>
+              </div>
+              <p className="mt-6 font-display text-[22px] font-bold @2xl:text-[26px]">{t}</p>
+              <p className="mt-1 text-[14px] text-ink-mute">{d}</p>
+              <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-ink-faint">You are {who}</p>
+            </button>
+          ))}
+        </div>
+        <div className="mt-auto flex items-center justify-between pt-8 lg:hidden">
+          <button onClick={resetDemo} className="flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold"><RotateCcw className="h-4 w-4" aria-hidden /> Reset demo</button>
+          <a href="/screens" className="flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> All screens</a>
+        </div>
+        <p className="pt-4 text-center text-[12px] text-ink-faint">Sample data · No real payments</p>
       </div>
-      <h1 className="mt-8 text-[34px] font-extrabold leading-[1.05] tracking-tight">Book a whole shoot crew. Pay once.</h1>
-      <p className="mt-3 text-[15px] text-ink-mute">Say what you want to shoot. We build the dream team. Pick a side to explore.</p>
-      <div className="mt-7 space-y-3">
-        {cards.map(({ to, t, d, I, bg, who }) => (
-          <button key={to} onClick={() => nav(to)} className={`group block w-full rounded-xl3 p-5 text-left transition active:scale-[.99] ${bg}`}>
-            <div className="flex items-start justify-between">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-ink text-onink"><I className="h-5 w-5" aria-hidden /></span>
-              <span className="grid h-11 w-11 place-items-center rounded-full bg-raised transition group-hover:rotate-45"><ArrowUpRight className="h-5 w-5" aria-hidden /></span>
-            </div>
-            <p className="mt-6 font-display text-[22px] font-extrabold">{t}</p>
-            <p className="mt-1 text-[14px] text-ink/70">{d}</p>
-            <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-ink/60">You are {who}</p>
-          </button>
-        ))}
-      </div>
-      <div className="mt-auto flex items-center justify-between pt-6">
-        <button onClick={resetDemo} className="flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold underline-offset-4 hover:underline">
-          <RotateCcw className="h-4 w-4" aria-hidden /> Reset demo
-        </button>
-        <a href="/screens" className="flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold underline-offset-4 hover:underline">
-          <LayoutGrid className="h-4 w-4" aria-hidden /> All screens
-        </a>
-      </div>
-      <p className="text-center text-[12px] text-ink-faint">Sample data · No real payments</p>
     </div>
   )
 }
@@ -80,22 +90,59 @@ export function AppRoutes({ animate = true }: { animate?: boolean }) {
   )
 }
 
-export default function App() {
-  const { resetDemo } = useDemo()
+type NavItem = { to: string; l: string; I: React.ElementType; match: string[]; exact?: boolean }
+
+function Sidebar() {
+  const { s, resetDemo } = useDemo()
   const nav = useNavigate()
-  return (
-    <>
-      <PhoneFrame>
-        <AppRoutes />
-      </PhoneFrame>
-      <div className="fixed right-6 top-6 hidden flex-col gap-2 md:flex">
-        <button onClick={() => { resetDemo(); nav('/') }} className="flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-onink shadow-lg hover:bg-ink-soft">
-          <RotateCcw className="h-4 w-4" aria-hidden /> Reset demo
+  const loc = useLocation()
+  const link = (active: boolean) =>
+    cn('flex h-11 w-full items-center gap-3 rounded-full px-4 text-[14px] font-semibold transition', active ? 'bg-ink text-onink' : 'text-ink-soft hover:bg-raised')
+  const creator: NavItem[] = [
+    { to: '/c/brief', l: 'New shoot', I: Mic, match: ['/c/brief', '/c/needs', '/c/team', '/c/search', '/c/profile'] },
+    { to: '/c', l: 'Your shoots', I: Home, match: ['/c'], exact: true },
+    { to: s.funded ? '/c/project' : '/c/offers', l: 'Live shoot', I: FolderKanban, match: ['/c/offers', '/c/contract', '/c/pay', '/c/project', '/c/chat', '/c/review', '/c/rate', '/c/done'] },
+  ]
+  const crew: NavItem[] = [
+    { to: '/k', l: 'Join as crew', I: Video, match: ['/k'], exact: true },
+    { to: '/k/inbox', l: 'Offers inbox', I: InboxIcon, match: ['/k/inbox', '/k/offer', '/k/booked', '/k/submit', '/k/paid'] },
+  ]
+  const isActive = (m: NavItem) => (m.exact ? loc.pathname === m.match[0] : m.match.some((p) => loc.pathname.startsWith(p)))
+  const group = (items: NavItem[], label: string) => (
+    <nav className="space-y-1" aria-label={label}>
+      {items.map((m) => (
+        <button key={m.l} onClick={() => nav(m.to)} className={link(isActive(m))} aria-current={isActive(m) ? 'page' : undefined}>
+          <m.I className="h-4 w-4" aria-hidden />{m.l}
         </button>
-        <a href="/screens" className="flex h-11 items-center gap-2 rounded-full border border-line bg-surface px-5 text-[14px] font-semibold shadow-lg hover:bg-raised">
-          <LayoutGrid className="h-4 w-4" aria-hidden /> All screens
-        </a>
+      ))}
+    </nav>
+  )
+  return (
+    <aside className="hidden w-[260px] shrink-0 flex-col border-r border-line bg-paper p-5 lg:flex">
+      <NavLink to="/" className="flex items-center gap-2.5 px-2">
+        <span className="grid h-10 w-10 place-items-center rounded-2xl bg-ink text-onink"><ShieldCheck className="h-5 w-5" aria-hidden /></span>
+        <span className="font-display text-[22px] font-extrabold tracking-tight">Crew</span>
+      </NavLink>
+      <p className="mb-2 mt-8 px-4 text-[11px] font-semibold uppercase tracking-[.14em] text-ink-faint">Creator · Aditi K.</p>
+      {group(creator, 'Creator app')}
+      <p className="mb-2 mt-6 px-4 text-[11px] font-semibold uppercase tracking-[.14em] text-ink-faint">Crew · Kabir D.</p>
+      {group(crew, 'Crew member app')}
+      <div className="mt-auto space-y-1">
+        <a href="/screens" className={link(false)}><LayoutGrid className="h-4 w-4" aria-hidden />All screens</a>
+        <button onClick={() => { resetDemo(); nav('/') }} className={link(false)}><RotateCcw className="h-4 w-4" aria-hidden />Reset demo</button>
+        <p className="px-4 pt-3 text-[11px] text-ink-faint">Prototype · sample data</p>
       </div>
-    </>
+    </aside>
+  )
+}
+
+export default function App() {
+  return (
+    <div className="flex h-[100dvh] bg-paper">
+      <Sidebar />
+      <div className="min-w-0 flex-1">
+        <AppRoutes />
+      </div>
+    </div>
   )
 }

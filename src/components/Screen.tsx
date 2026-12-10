@@ -31,8 +31,8 @@ export function Screen({
   const PrimaryIcon = footer?.primary?.icon === undefined ? ArrowRight : footer.primary.icon
   const who = avatar === 'KD' ? { name: 'Kabir D.', role: 'Camera operator' } : { name: 'Aditi K.', role: 'Creator' }
   return (
-    <div className="flex h-full flex-col">
-      <header className="shrink-0 px-5 pt-5">
+    <div className="@container flex h-full flex-col">
+      <header className="mx-auto w-full max-w-[1080px] shrink-0 px-5 pt-5 @2xl:px-10 @2xl:pt-8">
         <div className="flex h-11 items-center justify-between">
           {backTo !== undefined ? (
             <button
@@ -67,27 +67,30 @@ export function Screen({
             <p className="mt-2 text-[12px] font-semibold text-ink-mute">Step {step} of 5</p>
           </div>
         )}
-        <h1 className="mt-4 text-[30px] font-bold leading-[1.08] tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1.5 text-[14px] text-ink-mute">{subtitle}</p>}
+        <h1 className="mt-4 text-[30px] font-bold leading-[1.08] tracking-tight @2xl:mt-6 @2xl:text-[40px]">{title}</h1>
+        {subtitle && <p className="mt-1.5 text-[14px] text-ink-mute @2xl:text-[16px]">{subtitle}</p>}
       </header>
 
-      <main className={cn('no-scrollbar flex-1 overflow-y-auto px-5 pb-6 pt-5', className)}>{children}</main>
+      <main className="no-scrollbar flex-1 overflow-y-auto">
+        <div className={cn('mx-auto w-full max-w-[1080px] px-5 pb-6 pt-5 @2xl:px-10 @2xl:pb-10 @2xl:pt-7', className)}>{children}</div>
+      </main>
 
       {footer && (footer.primary || footer.total || footer.secondary || footer.extra) && (
-        <footer className="shrink-0 rounded-t-[30px] border-t border-line bg-surface px-5 pb-6 pt-4">
-          {footer.extra}
+        <footer className="shrink-0 rounded-t-[30px] border-t border-line bg-surface @2xl:rounded-none">
+         <div className="mx-auto w-full max-w-[1080px] px-5 pb-6 pt-4 @2xl:flex @2xl:items-center @2xl:gap-6 @2xl:px-10 @2xl:py-4">
+          {footer.extra && <div className="@2xl:flex-1">{footer.extra}</div>}
           {footer.total && (
-            <div className="mb-3 flex items-baseline justify-between">
+            <div className="mb-3 flex items-baseline justify-between @2xl:mb-0 @2xl:flex-1 @2xl:justify-start @2xl:gap-4">
               <span className="text-[14px] font-medium text-ink-mute">{footer.total.label}</span>
               <span className="font-display text-[20px] font-extrabold">{footer.total.amount}</span>
             </div>
           )}
-          <div className="flex flex-col-reverse gap-2.5">
+          <div className={cn('flex flex-col-reverse gap-2.5 @2xl:flex-row @2xl:items-center', !footer.total && !footer.extra && '@2xl:ml-auto')}>
             {footer.secondary && (
               <Button
                 variant={footer.secondary.danger ? 'danger' : 'outline'}
                 size="lg"
-                className="h-12 w-full px-4"
+                className="h-12 w-full px-4 @2xl:h-14 @2xl:w-auto @2xl:min-w-[180px] @2xl:px-6"
                 onClick={footer.secondary.onClick}
                 disabled={footer.secondary.disabled}
               >
@@ -97,7 +100,7 @@ export function Screen({
             {footer.primary && (
               <Button
                 size="lg"
-                className="w-full px-5"
+                className="w-full px-5 @2xl:w-auto @2xl:min-w-[260px]"
                 onClick={footer.primary.onClick}
                 disabled={footer.primary.disabled}
                 loading={footer.primary.loading}
@@ -111,6 +114,7 @@ export function Screen({
               </Button>
             )}
           </div>
+         </div>
         </footer>
       )}
     </div>

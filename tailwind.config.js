@@ -1,3 +1,4 @@
+import containerQueries from '@tailwindcss/container-queries'
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -33,5 +34,5 @@ export default {
       boxShadow: { card: '0 1px 0 rgba(255,255,255,.03) inset' },
     },
   },
-  plugins: [],
+  plugins: [containerQueries],
 }

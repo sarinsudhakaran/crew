@@ -60,8 +60,8 @@ function parseCity(raw: string) {
 }
 
 function parseIdea(raw: string) {
-  let t = raw.trim().replace(/^(hi|hey|hello|so|okay|ok)[, ]+/i, '')
-  t = t.replace(/^(i|we)\s*(?:'m|am|are|want to|would like to|wanna|need to|plan to|am planning to|are planning to|'m planning to|'d like to)?\s*(shoot|make|film|create|plan|do|planning)\s*(a|an|my|our)?\s*/i, '')
+  let t = raw.trim().replace(/^(hi|hey|hello|so|okay|ok)[!,. ]+/i, '')
+  t = t.replace(/^(i|we)\s*(?:'m|am|are|want to|would like to|wanna|need to|plan to|am planning to|are planning to|'m planning to|'d like to)?\s*(shoot|make|film|create|plan|do|planning|making|shooting|filming|creating)\s*(a|an|my|our)?\s*/i, '')
   t = t.replace(/^(planning|making|shooting|filming)\s*(a|an|my|our)?\s*/i, '')
   const num = t.search(/\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i)
   if (num > 8) t = t.slice(0, num)

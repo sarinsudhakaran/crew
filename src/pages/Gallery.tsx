@@ -4,9 +4,19 @@ import { DemoProvider, initialState, type DemoState } from '@/state/DemoContext'
 import { AppRoutes } from '@/App'
 import { SEED_MESSAGES } from '@/data/mock'
 import { parseBrief, buildDreamTeam } from '@/lib/voice'
+import { DEMO_SCRIPT } from '@/pages/brief'
 
-const SAID = 'Music video for my new single on 17 December in Mumbai. Budget is 1.2 lakh. I already have a production manager, the script is a rough draft, and I need drone shots for the chorus.'
-const voiced = (s: DemoState): DemoState => { const p = parseBrief(SAID); return { ...s, have: { manager: true, camera: false, drone: false, editor: false, copy: false }, picks: { ...s.picks, ...buildDreamTeam(p.need, p.budget) }, voice: { transcript: SAID, done: true } } }
+const SAID = DEMO_SCRIPT
+const voiced = (s: DemoState): DemoState => {
+  const p = parseBrief(SAID)
+  return {
+    ...s,
+    brief: { ...s.brief, idea: p.idea ?? s.brief.idea, budget: String(p.budget ?? s.brief.budget), script: 'draft' },
+    have: Object.fromEntries(Object.entries(p.need).map(([k, v]) => [k, !v])) as DemoState['have'],
+    picks: { ...s.picks, ...buildDreamTeam(p.need, p.budget) },
+    voice: { transcript: SAID, done: true, accepted: [] },
+  }
+}
 
 type Seed = (s: DemoState) => DemoState
 const team = ['camera', 'drone', 'editor', 'copy'] as const

@@ -81,7 +81,7 @@ export function Needs() {
         primary: { label: 'Find my team', disabled: n === 0, onClick: () => nav('/c/team') },
       }}
     >
-      <div className="space-y-3">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {ROLE_IDS.map((r) => {
           const role = ROLES[r]
           const Icon = role.icon
@@ -154,7 +154,7 @@ export function Team() {
         </div>
       </div>
       {team.length === 0 && <EmptyState icon={Users} title="No roles to fill" text="Go back and choose the roles you need." />}
-      <div className="space-y-3">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {team.map(({ role, creative: c }) => (
           <Card key={role}>
             <div className="flex items-start gap-3">
@@ -210,7 +210,7 @@ export function SearchPage() {
       </div>
       <p className="mb-3 mt-4 text-[13px] font-semibold text-ink-mute">{results.length} creatives</p>
       {results.length === 0 && <EmptyState icon={SearchX} title="No one matches." text="Try another role." />}
-      <div className="space-y-3">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {results.map((c) => {
           const inTeam = s.picks[c.role] === c.id && !s.have[c.role]
           return (
@@ -268,10 +268,10 @@ export function Profile() {
         },
       }}
     >
-      <div className="relative -mx-5 -mt-5 h-[220px] overflow-hidden bg-[radial-gradient(circle_at_50%_35%,#6b4a33_0%,#2a1d15_45%,#0A0A0A_75%)]" role="img" aria-label={`Portrait placeholder for ${c.name}`}>
+      <div className="relative -mx-5 -mt-5 h-[220px] overflow-hidden @2xl:mx-0 @2xl:mt-0 @2xl:h-[280px] @2xl:rounded-[28px] bg-[radial-gradient(circle_at_50%_35%,#6b4a33_0%,#2a1d15_45%,#0A0A0A_75%)]" role="img" aria-label={`Portrait placeholder for ${c.name}`}>
         <span className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 font-display text-[96px] font-bold tracking-tight text-[#F2D9BF]/90">{c.name.split(' ').map((p) => p[0]).join('')}</span>
       </div>
-      <div className="relative -mt-12 rounded-[28px] bg-surface p-4">
+      <div className="relative -mt-12 rounded-[28px] bg-surface p-4 @2xl:mx-6 @2xl:p-6">
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="font-display text-[22px] font-bold">{c.name}</p>
@@ -297,7 +297,7 @@ export function Profile() {
         ))}
       </div>
       <SectionTitle>Reviews from creators</SectionTitle>
-      <div className="space-y-3">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {c.reviews.map((r) => (
           <Card key={r.by} className="p-4">
             <div className="flex items-center justify-between">

@@ -17,7 +17,7 @@ export type DemoState = {
   messages: Message[]
   shootLive: boolean
   finished: boolean
-  voice: { transcript: string; done: boolean }
+  voice: { transcript: string; done: boolean; accepted: { id: string; title: string }[] }
   crew: {
     name: string; skill: RoleId; rate: string; city: string; kit: boolean
     offer: CrewOffer; agreed: boolean; funded: boolean; link: string; note: string; waiting: boolean
@@ -39,7 +39,7 @@ export const shootDefaults = (): Omit<DemoState, 'crew'> => ({
   messages: SEED_MESSAGES,
   shootLive: false,
   finished: false,
-  voice: { transcript: '', done: false },
+  voice: { transcript: '', done: false, accepted: [] },
 })
 
 export const initialState = (): DemoState => ({
@@ -68,7 +68,7 @@ type Ctx = {
 }
 
 const DemoCtx = React.createContext<Ctx | null>(null)
-const KEY = 'crew-demo-v2'
+const KEY = 'crew-demo-v3'
 
 function load(): DemoState {
   try {

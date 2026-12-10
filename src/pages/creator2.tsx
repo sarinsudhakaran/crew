@@ -30,7 +30,7 @@ export function Offers() {
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-line" aria-hidden>
         <div className="h-full rounded-full bg-lime-deep transition-all duration-500" style={{ width: `${team.length ? (signed / team.length) * 100 : 0}%` }} />
       </div>
-      <div className="space-y-3">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {team.map(({ role, creative: c }) => {
           const ok = s.offers[role] === 'accepted'
           return (
@@ -193,7 +193,7 @@ export function Project() {
       </Button>
 
       <SectionTitle>Deliveries</SectionTitle>
-      <div className="space-y-3">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {team.map(({ role, creative: c }) => {
           const st = STATUS[s.status[role] ?? 'working']
           return (
@@ -329,7 +329,7 @@ export function Rate() {
       backTo="/c/project" title="Rate your team" subtitle="How did each person do?"
       footer={{ primary: { label: allRated ? 'Finish' : 'Rate everyone to finish', disabled: !allRated, onClick: () => { update(() => ({ finished: true })); nav('/c/done') } } }}
     >
-      <div className="space-y-3">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         {team.map(({ role, creative: c }) => (
           <Card key={role} className="p-4">
             <div className="flex items-center gap-3">
