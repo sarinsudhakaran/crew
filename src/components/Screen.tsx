@@ -22,14 +22,14 @@ export type FooterProps = {
 }
 
 export function Screen({
-  label = 'Crew', avatar = 'AK', backTo, step, title, subtitle, children, footer, className,
+  label = 'Crew', avatar = 'RK', backTo, step, title, subtitle, children, footer, className,
 }: {
   label?: string; avatar?: string; backTo?: string | number; step?: number; title: React.ReactNode; subtitle?: React.ReactNode
   children?: React.ReactNode; footer?: FooterProps; className?: string
 }) {
   const nav = useNavigate()
   const PrimaryIcon = footer?.primary?.icon === undefined ? ArrowRight : footer.primary.icon
-  const who = avatar === 'KD' ? { name: 'Kabir D.', role: 'Camera operator' } : { name: 'Aditi K.', role: 'Creator' }
+  const who = avatar === 'SR' ? { name: 'Sameer R.', role: 'Photographer' } : avatar === 'LS' ? { name: 'Neha', role: 'Lumen Skin' } : { name: 'Riya K.', role: 'Frame & Co.' }
   return (
     <div className="@container flex h-full flex-col">
       <header className="mx-auto w-full max-w-[1080px] shrink-0 px-5 pt-5 @2xl:px-10 @2xl:pt-8">

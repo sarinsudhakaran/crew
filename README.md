@@ -1,6 +1,12 @@
 # Crew — clickable prototype
 
-A frontend-only prototype of **Crew**: a creator describes a shoot (by voice or text), gets a suggested "dream team" (production manager, camera operator, drone videographer, video editor, copywriter), pays the whole crew once into escrow, and releases each share on approval. A second app shows the same journey for crew member Kabir Desai.
+A frontend-only prototype of **Crew**, built around the ideal ("to-be") journey:
+
+- **Riya (buyer, producer at Frame & Co.)** enters a brand's brief once by voice or text (looks, images, usage rights, budget), accepts a matched crew (studio, photographer, MUA, gear, 2 assistants) with payment scores, sends **one contract** with payment stages, cancellation terms and GST/TDS worked out, and never fronts cash. On shoot day the crew checks in, she approves the brand's extra look and escrow goes up. Everyone is paid automatically, and she rebooks the same crew in one tap.
+- **Lumen Skin (brand)** funds the advance into escrow and approves the images, or approval happens automatically after 3 days.
+- **Sameer (supplier, photographer)** sees the agency's payment score, signs a clear contract, sees "your share is secured", checks in, gets overtime approved, and chooses payout in 2 days or same day for 2%.
+
+GST/TDS rates are illustrative sample values.
 
 - No backend, no auth, no real payments. Sample data lives in `src/data/mock.ts`; state is in a React context saved to `localStorage` (Reset demo clears it).
 - **Voice brief (step 1):** uses the browser's Web Speech API (Chrome, Edge, Safari). The transcript is parsed in the browser (`src/lib/voice.ts`) for idea, date, city, budget, script status and roles, then the best-ranked free people are picked and swapped for cheaper ones until the team fits the budget. Browsers without speech support get a typed fallback and a sample brief.

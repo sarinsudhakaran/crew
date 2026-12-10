@@ -8,7 +8,10 @@ export type Parsed = {
   date?: string
   city?: string
   budget?: number
-  script?: 'yes' | 'draft' | 'no'
+  brand?: string
+  looks?: number
+  images?: number
+  usage?: string
   need: Record<RoleId, boolean>
   heard: Partial<Record<RoleId, 'need' | 'have'>>
 }
@@ -19,11 +22,11 @@ const CITIES = ['Mumbai', 'Bombay', 'Delhi', 'New Delhi', 'Bengaluru', 'Bangalor
 const CITY_FIX: Record<string, string> = { Bombay: 'Mumbai', Bangalore: 'Bengaluru', Cochin: 'Kochi', Mysore: 'Mysuru', Trivandrum: 'Thiruvananthapuram', Gurgaon: 'Gurugram' }
 
 const ROLE_WORDS: Record<RoleId, RegExp> = {
-  manager: /production manager|manager|producer|coordinator|location|permit/,
-  camera: /camera|cinematograph|\bdop\b|\bdp\b|shooter|lights?\b|lighting/,
-  drone: /drone|aerial|fpv/,
-  editor: /edit|post[- ]?production|colou?r(?: grade| grading)?|cut\b/,
-  copy: /script|copy|caption|writer|lyrics|posts?\b/,
+  studio: /studio|location|venue|cyc|space/,
+  photo: /photograph|photos?\b|shooter|camera/,
+  mua: /make-?up|\bmua\b|hair|stylist|grooming/,
+  gear: /gear|light|lighting|strobe|equipment|kit|tether/,
+  assist: /assistant|helper|runner/,
 }
 const HAVE = /\b(i have|i've got|i ve got|i already have|already have|already got|we have|we've got|got (?:a|my|our)|my own|have (?:a|my|our)|sorted|covered|taken care)\b/
 const NEED = /\b(need|want|looking for|find|get me|hire|book)\b/
@@ -60,6 +63,8 @@ function parseCity(raw: string) {
 }
 
 function parseIdea(raw: string) {
+  const its = raw.match(/\b(?:it'?s|it is|this is)\s+(?:a|an)\s+([^:.,;]+)/i)
+  if (its) { const t = its[1].trim(); return (t[0].toUpperCase() + t.slice(1)).slice(0, 70) }
   let t = raw.trim().replace(/^(hi|hey|hello|so|okay|ok)[!,. ]+/i, '')
   t = t.replace(/^(i|we)\s*(?:'m|am|are|want to|would like to|wanna|need to|plan to|am planning to|are planning to|'m planning to|'d like to)?\s*(shoot|make|film|create|plan|do|planning|making|shooting|filming|creating)\s*(a|an|my|our)?\s*/i, '')
   t = t.replace(/^(planning|making|shooting|filming)\s*(a|an|my|our)?\s*/i, '')
@@ -81,28 +86,26 @@ export function parseBrief(raw: string): Parsed {
   for (const r of ROLE_IDS) {
     for (const c of clauses) {
       if (!ROLE_WORDS[r].test(c)) continue
-      if (r === 'copy' && /script/.test(c)) continue // handled below
       heard[r] = HAVE.test(c) && !NEED.test(c) ? 'have' : 'need'
       if (heard[r] === 'have') break
     }
   }
-  // script state
-  let script: Parsed['script']
-  if (/script\s*(?:is\s*)?(?:already\s*)?(?:written|ready|done|final|locked|sorted)|have (?:a|the|my) script|wrote the script|written the script/.test(text)) script = 'yes'
-  else if (/rough|draft|half/.test(text) && /script/.test(text)) script = 'draft'
-  else if (/no script|not written|need (?:a |the )?script|script (?:isn'?t|is not)|haven'?t written/.test(text)) script = 'no'
-  if (script === 'yes') heard.copy = 'have'
-  else if (script) heard.copy = 'need'
-
-  const need: Record<RoleId, boolean> = {
-    manager: heard.manager === 'need',
-    camera: heard.camera !== 'have',
-    drone: heard.drone === 'need',
-    editor: heard.editor !== 'have',
-    copy: heard.copy ? heard.copy === 'need' : script !== 'yes',
+  const need = Object.fromEntries(ROLE_IDS.map((r) => [r, heard[r] !== 'have'])) as Record<RoleId, boolean>
+  const looks = text.match(/(\d+|one|two|three|four|five|six)\s*(?:different\s*)?looks?/)
+  const images = text.match(/(\d+)\s*(?:final\s*|retouched\s*|edited\s*)?(?:images|photos|pictures|frames|stills)/)
+  const months = text.match(/(\d+|six|three|twelve)[- ]month/)
+  const channel = /social|instagram|digital/.test(text) ? 'social' : /print|ooh|outdoor/.test(text) ? 'print' : /all media|perpetual/.test(text) ? 'all media' : undefined
+  const brand = raw.match(/(?:brief from|for|client is|brand is|from)\s+([A-Z][\w&]*(?:\s+[A-Z][\w&]*){0,2})/)
+  const usage = months ? `${toNum(months[1])}-month ${channel ?? 'social'}` : channel ? `${channel}, 12 months` : undefined
+  return {
+    idea: parseIdea(raw), date: parseDate(raw), city: parseCity(raw), budget: parseBudget(raw), need, heard,
+    looks: looks ? toNum(looks[1]) : undefined, images: images ? +images[1] : undefined, usage,
+    brand: brand && !CITIES.includes(brand[1]) && !/^(December|January|My|The|A)\b/.test(brand[1]) ? brand[1] : undefined,
   }
-  return { idea: parseIdea(raw), date: parseDate(raw), city: parseCity(raw), budget: parseBudget(raw), script, need, heard }
 }
+
+const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, twelve: 12 }
+const toNum = (w: string) => WORDS[w] ?? parseInt(w)
 
 /** Pick the best-ranked free person per role, then swap to cheaper people until it fits the budget. */
 export function buildDreamTeam(need: Record<RoleId, boolean>, budget?: number) {

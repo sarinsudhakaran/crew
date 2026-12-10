@@ -1,4 +1,4 @@
-import { ROLES, ranked, byId, type RoleId } from '@/data/mock'
+import { ROLES, ROLE_IDS, ranked, byId, type RoleId } from '@/data/mock'
 import type { DemoState, TeamMember } from '@/state/DemoContext'
 import { inr, firstName, shortDate } from '@/lib/utils'
 
@@ -11,8 +11,6 @@ export type Rec = {
   patch?: (s: DemoState) => Partial<DemoState>
 }
 
-const VISUAL = /music|video|reel|wedding|brand|travel|film|launch|teaser/i
-
 export function getRecs(s: DemoState, team: TeamMember[], teamTotal: number): Rec[] {
   const recs: Rec[] = []
   const budget = Number(s.brief.budget) || 0
@@ -20,17 +18,19 @@ export function getRecs(s: DemoState, team: TeamMember[], teamTotal: number): Re
   const date = shortDate(s.brief.date)
   const inTeam = (r: RoleId) => team.some((m) => m.role === r)
 
-  // 1. Suggest aerials for visual shoots when the budget allows
-  if (!inTeam('drone') && VISUAL.test(s.brief.idea)) {
-    const top = ranked('drone')[0]
-    if (top && left >= top.fee) {
+  // 1. A role the brief left out that the budget can cover
+  for (const r of ROLE_IDS) {
+    if (inTeam(r)) continue
+    const top = ranked(r)[0]
+    if (top && left >= top.fee && r !== 'studio') {
       recs.push({
-        id: 'add-drone', kind: 'add',
-        title: 'Add aerial shots',
-        body: `${top.name} (★ ${top.rating}, ${top.jobs} shoots) is free on ${date}. A few drone passes make a chorus or a reveal feel bigger, and you’d still be ${inr(left - top.fee)} under budget.`,
+        id: `add-${r}`, kind: 'add',
+        title: `Add ${ROLES[r].label.toLowerCase()}`,
+        body: `${top.name} (★ ${top.rating}, payment score ${top.payScore}%) is free on ${date}, and you’d still be ${inr(left - top.fee)} under budget.`,
         cta: `Add ${firstName(top.name)} · +${inr(top.fee)}`,
-        patch: (x) => ({ have: { ...x.have, drone: false }, picks: { ...x.picks, drone: top.id } }),
+        patch: (x) => ({ have: { ...x.have, [r]: false }, picks: { ...x.picks, [r]: top.id } }),
       })
+      break
     }
   }
 
@@ -48,8 +48,8 @@ export function getRecs(s: DemoState, team: TeamMember[], teamTotal: number): Re
       const b = best
       recs.push({
         id: `swap-${b.r}`, kind: 'swap',
-        title: `Save ${inr(b.save)} on your ${ROLES[b.r].label.toLowerCase()}`,
-        body: `${alt.name} (★ ${alt.rating}) is free on ${date} and brings you closer to your budget.`,
+        title: `Save ${inr(b.save)} on ${ROLES[b.r].label.toLowerCase()}`,
+        body: `${alt.name} (★ ${alt.rating}, payment score ${alt.payScore}%) is free on ${date}.`,
         cta: `Swap to ${firstName(alt.name)}`,
         patch: (x) => ({ picks: { ...x.picks, [b.r]: b.id } }),
       })
@@ -63,8 +63,8 @@ export function getRecs(s: DemoState, team: TeamMember[], teamTotal: number): Re
       if (top && top.id !== m.creative.id && top.fee - m.creative.fee <= left) {
         recs.push({
           id: `upgrade-${m.role}`, kind: 'upgrade',
-          title: `Upgrade your ${ROLES[m.role].label.toLowerCase()}`,
-          body: `${top.name} has ★ ${top.rating} from ${top.jobs} shoots, for ${inr(top.fee - m.creative.fee)} more. Still within budget.`,
+          title: `Upgrade ${ROLES[m.role].label.toLowerCase()}`,
+          body: `${top.name} has ★ ${top.rating} from ${top.jobs} jobs, for ${inr(top.fee - m.creative.fee)} more.`,
           cta: `Upgrade to ${firstName(top.name)}`,
           patch: (x) => ({ picks: { ...x.picks, [m.role]: top.id } }),
         })
@@ -73,26 +73,22 @@ export function getRecs(s: DemoState, team: TeamMember[], teamTotal: number): Re
     }
   }
 
-  // 4. Tips
-  const copy = team.find((m) => m.role === 'copy')
-  if (copy && s.brief.script !== 'yes') {
-    recs.push({
-      id: 'tip-script', kind: 'tip',
-      title: `${firstName(copy.creative.name)} can polish your draft`,
-      body: 'The script and captions arrive 2 days before the shoot, so the crew rehearses from the final version.',
-    })
-  }
-  if (inTeam('camera') || inTeam('drone')) {
-    recs.push({
-      id: 'tip-light', kind: 'tip',
-      title: 'Save the hook for golden hour',
-      body: `In ${s.brief.city} in December the light is softest in the last hour before sunset. We’ll block that slot on the call sheet.`,
-    })
-  }
+  // 4. Tips tied to the journey
+  const minScore = Math.min(...team.map((m) => m.creative.payScore))
   recs.push({
-    id: 'tip-cancel', kind: 'tip',
-    title: 'Send offers early',
-    body: `Contracts are free to cancel until 72 hours before ${date}, so locking people in now costs you nothing.`,
+    id: 'tip-scores', kind: 'tip',
+    title: `Everyone has a payment score of ${minScore}% or more`,
+    body: 'These people finish jobs and get paid without disputes. Fewer surprises on shoot day.',
+  })
+  recs.push({
+    id: 'tip-escrow', kind: 'tip',
+    title: `Ask ${s.brief.brand} to fund the advance`,
+    body: 'They pay into escrow once everyone signs, so you never front cash for the crew.',
+  })
+  recs.push({
+    id: 'tip-auto', kind: 'tip',
+    title: 'Agree auto-approval in the contract',
+    body: `If ${s.brief.brand} doesn’t review the images within 3 days, they’re approved and everyone is paid.`,
   })
   return recs.slice(0, 4)
 }

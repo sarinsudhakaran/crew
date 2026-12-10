@@ -1,26 +1,32 @@
 import * as React from 'react'
 import { ROLE_IDS, ranked, byId, SEED_MESSAGES, type RoleId, type Creative, type Message } from '@/data/mock'
+import { line, totals, EXTRA_LOOK, type Line } from '@/lib/money'
 
-export type OfferState = 'sent' | 'accepted'
-export type WorkStatus = 'working' | 'delivered' | 'paid' | 'issue'
+export type SignState = 'sent' | 'signed'
+export type WorkStatus = 'booked' | 'in' | 'paid'
 export type CrewOffer = 'new' | 'accepted' | 'declined' | 'done'
+export type ShootStage = 'ready' | 'live' | 'wrapped' | 'delivered' | 'approved'
 
 export type DemoState = {
-  brief: { idea: string; date: string; budget: string; city: string; script: 'yes' | 'draft' | 'no' }
+  brief: { brand: string; idea: string; looks: string; images: string; usage: string; date: string; budget: string; city: string }
   have: Record<RoleId, boolean>
   picks: Record<RoleId, string>
-  offers: Partial<Record<RoleId, OfferState>>
+  offers: Partial<Record<RoleId, SignState>>
+  linkSent: boolean
   funded: boolean
   paying: boolean
   status: Partial<Record<RoleId, WorkStatus>>
+  shoot: { stage: ShootStage; change: 'none' | 'pending' | 'approved' | 'declined'; checkins: Partial<Record<RoleId, string>>; approvedBy: 'brand' | 'auto' | null }
   stars: Partial<Record<RoleId, number>>
   messages: Message[]
   shootLive: boolean
   finished: boolean
+  rebooked: boolean
   voice: { transcript: string; done: boolean; accepted: { id: string; title: string }[] }
   crew: {
     name: string; skill: RoleId; rate: string; city: string; kit: boolean
-    offer: CrewOffer; agreed: boolean; funded: boolean; link: string; note: string; waiting: boolean
+    offer: CrewOffer; agreed: boolean; funded: boolean; checkedIn: boolean; extra: boolean
+    link: string; note: string; waiting: boolean; payout: 'standard' | 'instant' | null
   }
 }
 
@@ -28,38 +34,44 @@ const defaultPicks = () =>
   Object.fromEntries(ROLE_IDS.map((r) => [r, ranked(r)[0]?.id ?? ''])) as Record<RoleId, string>
 
 export const shootDefaults = (): Omit<DemoState, 'crew'> => ({
-  brief: { idea: 'Song and music video for my new single', date: '17 Dec 2026', budget: '120000', city: 'Mumbai', script: 'draft' },
-  have: { manager: true, camera: false, drone: false, editor: false, copy: false },
+  brief: { brand: 'Lumen Skin', idea: 'Skincare launch lookbook', looks: '4', images: '20', usage: '6-month social', date: '17 Dec 2026', budget: '150000', city: 'Mumbai' },
+  have: { studio: false, photo: false, mua: false, gear: false, assist: false },
   picks: defaultPicks(),
   offers: {},
+  linkSent: false,
   funded: false,
   paying: false,
   status: {},
+  shoot: { stage: 'ready', change: 'none', checkins: {}, approvedBy: null },
   stars: {},
   messages: SEED_MESSAGES,
   shootLive: false,
   finished: false,
+  rebooked: false,
   voice: { transcript: '', done: false, accepted: [] },
 })
 
 export const initialState = (): DemoState => ({
   ...shootDefaults(),
-  crew: { name: 'Kabir Desai', skill: 'camera', rate: '22000', city: 'Mumbai', kit: true, offer: 'new', agreed: false, funded: false, link: '', note: '', waiting: false },
+  crew: {
+    name: 'Sameer Rao', skill: 'photo', rate: '48000', city: 'Mumbai', kit: true,
+    offer: 'new', agreed: false, funded: false, checkedIn: false, extra: false, link: '', note: '', waiting: false, payout: null,
+  },
 })
 
-export type TeamMember = { role: RoleId; creative: Creative }
+export type TeamMember = { role: RoleId; creative: Creative; line: Line; extra: number }
 
 type Ctx = {
   s: DemoState
   update: (fn: (s: DemoState) => Partial<DemoState>) => void
   setCrew: (p: Partial<DemoState['crew']>) => void
+  setShoot: (p: Partial<DemoState['shoot']>) => void
   resetDemo: () => void
   resetShoot: () => void
   frozen: boolean
   team: TeamMember[]
   teamTotal: number
-  serviceFee: number
-  grandTotal: number
+  money: ReturnType<typeof totals>
   paidOut: number
   held: number
   allSigned: boolean
@@ -68,7 +80,7 @@ type Ctx = {
 }
 
 const DemoCtx = React.createContext<Ctx | null>(null)
-const KEY = 'crew-demo-v3'
+const KEY = 'crew-demo-v4'
 
 function load(): DemoState {
   try {
@@ -90,6 +102,7 @@ export function DemoProvider({ children, initial, persist = true, frozen = false
 
   const update = React.useCallback((fn: (s: DemoState) => Partial<DemoState>) => setS((p) => ({ ...p, ...fn(p) })), [])
   const setCrew = React.useCallback((c: Partial<DemoState['crew']>) => setS((p) => ({ ...p, crew: { ...p.crew, ...c } })), [])
+  const setShoot = React.useCallback((c: Partial<DemoState['shoot']>) => setS((p) => ({ ...p, shoot: { ...p.shoot, ...c } })), [])
   const resetDemo = React.useCallback(() => {
     try { localStorage.removeItem(KEY) } catch { /* ignore */ }
     setS(initialState())
@@ -97,22 +110,26 @@ export function DemoProvider({ children, initial, persist = true, frozen = false
   const resetShoot = React.useCallback(() => setS((p) => ({ ...p, ...shootDefaults() })), [])
 
   const derived = React.useMemo(() => {
+    const extraOn = s.shoot.change === 'approved'
     const team: TeamMember[] = ROLE_IDS.filter((r) => !s.have[r])
-      .map((r) => ({ role: r, creative: byId(s.picks[r])! }))
-      .filter((m) => m.creative)
-    const teamTotal = team.reduce((a, m) => a + m.creative.fee, 0)
-    const serviceFee = Math.round(teamTotal * 0.05)
-    const paidOut = team.filter((m) => s.status[m.role] === 'paid').reduce((a, m) => a + m.creative.fee, 0)
+      .map((r) => {
+        const creative = byId(s.picks[r])!
+        const extra = extraOn ? EXTRA_LOOK[r] ?? 0 : 0
+        return creative && { role: r, creative, extra, line: line(r, creative.fee + extra) }
+      })
+      .filter(Boolean) as TeamMember[]
+    const money = totals(team.map((m) => m.line))
+    const paidOut = team.filter((m) => s.status[m.role] === 'paid').reduce((a, m) => a + m.line.gross, 0)
     return {
-      team, teamTotal, serviceFee, grandTotal: teamTotal + serviceFee, paidOut,
-      held: s.funded ? teamTotal - paidOut : 0,
-      allSigned: team.length > 0 && team.every((m) => s.offers[m.role] === 'accepted'),
+      team, money, teamTotal: money.fees, paidOut,
+      held: s.funded ? money.crew - paidOut : 0,
+      allSigned: team.length > 0 && team.every((m) => s.offers[m.role] === 'signed'),
       allPaid: team.length > 0 && team.every((m) => s.status[m.role] === 'paid'),
       allRated: team.length > 0 && team.every((m) => (s.stars[m.role] ?? 0) > 0),
     }
   }, [s])
 
-  const value: Ctx = { s, update, setCrew, resetDemo, resetShoot, frozen, ...derived }
+  const value: Ctx = { s, update, setCrew, setShoot, resetDemo, resetShoot, frozen, ...derived }
   return <DemoCtx.Provider value={value}>{children}</DemoCtx.Provider>
 }
 
