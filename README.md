@@ -22,3 +22,18 @@ npm run dev
 ```
 
 Check with `npm run typecheck`, `npm test` and `npm run audit:ui`. Build with `npm run build` (output in `dist`). `vercel.json` rewrites all routes to `index.html`.
+
+## API
+
+```bash
+npm run dev -w @crew/api          # http://localhost:4000, in-process Postgres in apps/api/.data
+SEED_DEMO=1 OTP_FIXED_CODE=123456 npm run dev -w @crew/api   # with the Mumbai demo suppliers and a fixed login code
+npm run db:generate -w @crew/api  # after changing apps/api/src/schema.ts
+```
+
+| Variable | Use |
+|---|---|
+| `DATABASE_URL` | `postgres://…` in production; a folder path or `memory://` uses in-process Postgres |
+| `COOKIE_SECRET` | 32+ characters; required when `NODE_ENV=production` |
+| `SEED_DEMO=1` | Adds the 45 Mumbai demo suppliers to an empty database |
+| `OTP_FIXED_CODE` | Demo only: every login code is this value. Remove once a real SMS vendor is connected |
