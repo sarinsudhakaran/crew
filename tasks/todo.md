@@ -56,3 +56,6 @@ Each epic: API tests at the HTTP seam → screens → demo seed → commit → d
 - Whole flow runs end to end on stubs: brief → match → contract → sign → fund (bank or pay later) → shoot day → wrap → images → approve → release → payout → complete → rate → rebook.
 - Real vendors still to plug in behind the adapters: OTP SMS, KYC, e-sign, escrow bank, NBFC, payouts, WhatsApp.
 - Before real users: remove OTP_FIXED_CODE (also turns off demo bank controls); move money data to an India-region host.
+
+## Remaining v1 work
+Moved to `docs/tickets/` (17 tickets, one per session). The earlier "all done" ticks above cover the end-to-end flow on stubs, not every acceptance line in `docs/features.md`.
