@@ -17,32 +17,42 @@ Each epic: API tests at the HTTP seam → screens → demo seed → commit → d
 - [x] Screens: supplier home (bookings), booking detail, KYC form; producer contract status
 
 ## Epic B: funding
-- [ ] FUN-1 request funding → brand link + escrow virtual account (stub)
-- [ ] FUN-2/3 brand page: lines, total, accept terms, pay by bank transfer
-- [ ] FUN-4 escrow credit (stub control) → funded, shares secured
-- [ ] FUN-5/6 pay later: credit application, NBFC decision and offer (stub), accept → funded
-- [ ] Screens: brand funding page; producer and supplier "secured" states
+- [x] FUN-1 request funding → brand link + escrow virtual account (stub)
+- [x] FUN-2/3 brand page: lines, total, accept terms, pay by bank transfer
+- [x] FUN-4 escrow credit (stub control) → funded, shares secured
+- [x] FUN-5/6 pay later: credit application, NBFC decision and offer (stub), accept → funded
+- [x] Screens: brand funding page; producer and supplier "secured" states
 
 ## Epic C: shoot day
-- [ ] DAY-1 start shoot day (date guard; demo clock override)
-- [ ] DAY-2 supplier check-in
-- [ ] DAY-5 wrap: queue shares for checked-in suppliers, refund no-shows
+- [x] DAY-1 start shoot day (date guard; demo clock override)
+- [x] DAY-2 supplier check-in
+- [x] DAY-5 wrap: queue shares for checked-in suppliers, refund no-shows
 
 ## Epic D: delivery and approval
-- [ ] DEL-1 photographer sends images (link + count), 3-day timer
-- [ ] DEL-2/3 brand approves or asks for changes (2 rounds)
-- [ ] DEL-4 auto-approve job
-- [ ] Screens: brand review page
+- [x] DEL-1 photographer sends images (link + count), 3-day timer
+- [x] DEL-2/3 brand approves or asks for changes (2 rounds)
+- [x] DEL-4 auto-approve job
+- [x] Screens: brand review page
 
 ## Epic E: release and payout
-- [ ] Ops login, release queue with evidence, approve or hold
-- [ ] PAY-3/4 payout speed, payout (escrow stub), UTR
-- [ ] PAY-5 failed payout and retry
-- [ ] PAY-6 money home; shoot completes when all shares settle
+- [x] Ops login, release queue with evidence, approve or hold
+- [x] PAY-3/4 payout speed, payout (escrow stub), UTR
+- [x] PAY-5 failed payout and retry
+- [x] PAY-6 money home; shoot completes when all shares settle
 
 ## Epic F: the rest of P0
-- [ ] RAT-1/2/3 ratings, payment score, rebook
-- [ ] EDG-1/2/3/4 cancellations (72h rule), disputes, unfunded alert
-- [ ] OPS-1 profile review, OPS-4 shoot timeline, OPS-6 audit log
-- [ ] TAX-1/2 TDS and GST TCS on payouts, platform fee invoice
-- [ ] NTF-2 in-app inbox
+- [x] RAT-1/2/3 ratings, payment score, rebook
+- [x] EDG-1/2/3/4 cancellations (72h rule), disputes, unfunded alert
+- [x] OPS-1 profile review, OPS-4 shoot timeline, OPS-6 audit log
+- [x] TAX-1/2 TDS and GST TCS on payouts, platform fee invoice
+- [x] NTF-2 in-app inbox
+
+## Epic G: hardening
+- [x] EDG-2 disputes: brand or supplier raises, payouts hold, ops decides
+- [x] NTF-1 WhatsApp/SMS copy of every inbox message (outbox, log adapter until a vendor is chosen)
+- [x] CI: type check, tests, UI audit, build
+
+## Review
+- Whole flow runs end to end on stubs: brief → match → contract → sign → fund (bank or pay later) → shoot day → wrap → images → approve → release → payout → complete → rate → rebook.
+- Real vendors still to plug in behind the adapters: OTP SMS, KYC, e-sign, escrow bank, NBFC, payouts, WhatsApp.
+- Before real users: remove OTP_FIXED_CODE (also turns off demo bank controls); move money data to an India-region host.

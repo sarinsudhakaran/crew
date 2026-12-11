@@ -1,7 +1,8 @@
 import { creditOffer, payout as payoutMaths, pct, priceShoot, settleCancellation, transition, type ShareEvent, type ShootEvent, type Tenure } from '@crew/shared'
 import { randomBytes } from 'node:crypto'
-import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { EscrowBank } from './adapters/escrow'
+import type { Messenger } from './adapters/messenger'
 import type { Nbfc } from './adapters/nbfc'
 import { shootCtx } from './contracts'
 import type { Db } from './db'
@@ -11,7 +12,7 @@ import {
 } from './schema'
 import type { Shoot } from './shoots'
 
-export interface MoneyDeps { db: Db; escrow: EscrowBank; nbfc: Nbfc; clock: () => Date; /** Demo: the shoot date counts as today. */ demoDates?: boolean }
+export interface MoneyDeps { db: Db; escrow: EscrowBank; nbfc: Nbfc; messenger?: Messenger; clock: () => Date; /** Demo: the shoot date counts as today. */ demoDates?: boolean }
 type Fail = { ok: false; status: number; reason: string }
 type Result<T = object> = ({ ok: true } & T) | Fail
 const fail = (status: number, reason: string): Fail => ({ ok: false, status, reason })
@@ -388,8 +389,22 @@ export async function cancel(deps: MoneyDeps, shoot: Shoot, actorId: string, rea
 
 // ── Jobs ────────────────────────────────────────────────────────────────────
 
-/** Runs the timers: 3-day auto-approve and the 48-hour unfunded alert. Safe to run repeatedly. */
-export async function runDueJobs(deps: MoneyDeps, now: Date) {
+/** Sends the WhatsApp/SMS copy of every inbox message still in the outbox. */
+async function sendOutbox(db: Db, messenger: Messenger, publicUrl: string) {
+  const pending = await db.select({ n: notifications, phone: users.phone }).from(notifications).innerJoin(users, eq(users.id, notifications.userId))
+    .where(isNull(notifications.sentAt)).limit(200)
+  for (const { n, phone } of pending) {
+    try {
+      await messenger.send({ phone, text: n.link ? `${n.text} ${publicUrl}${n.link}` : n.text })
+      await db.update(notifications).set({ sentAt: new Date() }).where(eq(notifications.id, n.id))
+    } catch (e) {
+      console.error('[outbox]', e)
+    }
+  }
+}
+
+/** Runs the timers: 3-day auto-approve, the 48-hour unfunded alert, and the message outbox. Safe to run repeatedly. */
+export async function runDueJobs(deps: MoneyDeps & { publicUrl?: string }, now: Date) {
   const { db } = deps
   const delivered = await db.select().from(shoots).where(eq(shoots.state, 'delivered'))
   for (const s of delivered) {
@@ -406,4 +421,5 @@ export async function runDueJobs(deps: MoneyDeps, now: Date) {
       await logEvent(db, s.id, { actor: 'Crew', kind: 'funding_alert', text: 'Alert: not funded 48 hours before the shoot.' })
     }
   }
+  if (deps.messenger) await sendOutbox(db, deps.messenger, deps.publicUrl ?? '')
 }

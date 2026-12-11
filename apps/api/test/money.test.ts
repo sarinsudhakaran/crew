@@ -161,7 +161,11 @@ describe('money journey', () => {
     const s = await signedShoot(app)
 
     now = new Date('2026-12-15T10:00:00Z')
-    await runJobs(app.db, now)
+    const sent: { phone: string; text: string }[] = []
+    await runJobs(app.db, now, { messenger: { async send(m) { sent.push(m) } }, publicUrl: 'https://crew.example' })
+    expect(sent).toContainEqual({ phone: '+919820000001', text: expect.stringMatching(/^Lumen Skin is not funded.*https:\/\/crew\.example\/app\/shoots\//) })
+    await runJobs(app.db, now, { messenger: { async send(m) { sent.push(m) } } })
+    expect(sent.filter((m) => m.phone === '+919820000001')).toHaveLength(1)
     const inbox = (await app.inject({ url: '/api/inbox', headers: { cookie: s.producer } })).json()
     expect(inbox.items[0].text).toMatch(/Lumen Skin is not funded/)
     expect(inbox.unread).toBe(1)

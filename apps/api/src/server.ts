@@ -26,4 +26,4 @@ await app.listen({ host: '0.0.0.0', port: Number(env.PORT ?? 4000) })
 console.log(`[api] listening on ${env.PORT ?? 4000}`)
 
 // Timers: 3-day auto-approve, 48-hour unfunded alert.
-setInterval(() => runJobs(db).catch((e) => console.error('[jobs]', e)), 60_000).unref()
+setInterval(() => runJobs(db, new Date(), { publicUrl: env.PUBLIC_URL ?? '' }).catch((e) => console.error('[jobs]', e)), 60_000).unref()

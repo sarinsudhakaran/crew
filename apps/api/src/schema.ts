@@ -259,5 +259,7 @@ export const notifications = pgTable('notifications', {
   text: text('text').notNull(),
   link: text('link'),
   readAt: timestamp('read_at', { withTimezone: true }),
+  /** When the WhatsApp/SMS copy went out; null while it waits in the outbox. */
+  sentAt: timestamp('sent_at', { withTimezone: true }),
   createdAt: createdAt(),
 })
