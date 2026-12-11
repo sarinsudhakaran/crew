@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
-import { Camera, Phone, SearchX } from 'lucide-react'
-import { Avatar, Badge, Card, Checkbox, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, Stars } from '@/ui'
+import { Camera, LogOut, Phone, SearchX, UserRound } from 'lucide-react'
+import { Avatar, Badge, Button, Card, Checkbox, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, Stars } from '@/ui'
 import { api, ApiError, toIndianMobile, type MatchResult, type Me, type RoleId } from './api'
 
 const ROLES: { id: RoleId; label: string }[] = [
@@ -43,8 +43,30 @@ function Gate() {
   return <Navigate to={agencyOf(me) ? '/app/brief' : '/app/agency'} replace />
 }
 
+interface Demo { code: string; accounts: { phone: string | null; name: string; role: string }[] }
+
+/** A fresh, unused demo number in the +91 98299 range. */
+const freshDemoPhone = () => `+9198299${String(Math.floor(Math.random() * 100000)).padStart(5, '0')}`
+
+/** Demo accounts, when the server runs in demo mode; null otherwise. */
+function useDemo() {
+  const [demo, setDemo] = React.useState<Demo | null>(null)
+  React.useEffect(() => { api.get<Demo>('/demo').then(setDemo, () => setDemo(null)) }, [])
+  return demo
+}
+
+function LogoutButton() {
+  const nav = useNavigate()
+  return (
+    <Button variant="ghost" size="sm" onClick={async () => { await api.post('/auth/logout').catch(() => {}); nav('/app/login', { replace: true }) }}>
+      <LogOut className="h-4 w-4" aria-hidden /> Log out
+    </Button>
+  )
+}
+
 function Login() {
   const nav = useNavigate()
+  const demo = useDemo()
   const [phone, setPhone] = React.useState('')
   const [code, setCode] = React.useState('')
   const [sentTo, setSentTo] = React.useState<string | null>(null)
@@ -56,6 +78,16 @@ function Login() {
     if (!mobile) return setError('Enter a 10-digit Indian mobile number.')
     setBusy(true); setError(null)
     try { await api.post('/auth/otp/start', { phone: mobile }); setSentTo(mobile) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  const demoLogin = async (account: string | null) => {
+    if (!demo) return
+    const phone = account ?? freshDemoPhone()
+    setBusy(true); setError(null)
+    try {
+      await api.post('/auth/otp/start', { phone })
+      await api.post('/auth/otp/verify', { phone, code: demo.code })
+      nav('/app', { replace: true })
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
   const verify = async () => {
     if (!sentTo) return
@@ -85,6 +117,31 @@ function Login() {
           </Field>
         )}
       </form>
+      {demo && !sentTo && (
+        <section className="mt-8 max-w-prose">
+          <SectionTitle>Demo accounts</SectionTitle>
+          <p className="mt-1 text-caption text-ink-mute">{`Tap to log in. To type a number instead, the code is ${demo.code}.`}</p>
+          <ul className="mt-3 grid gap-3">
+            {demo.accounts.map((a) => (
+              <li key={a.name}>
+                <button
+                  disabled={busy}
+                  onClick={() => demoLogin(a.phone)}
+                  className="flex min-h-target w-full items-center gap-4 rounded-lg border border-line bg-surface p-4 text-left transition duration-fast hover:bg-raised disabled:opacity-40"
+                >
+                  {a.phone === null ? (
+                    <span className="grid h-10 w-10 place-items-center rounded-pill bg-raised"><UserRound className="h-5 w-5 text-ink-mute" aria-hidden /></span>
+                  ) : <Avatar name={a.name} />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-section font-semibold">{a.name}</span>
+                    <span className="block text-caption text-ink-mute">{a.role}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Screen>
   )
 }
@@ -111,6 +168,7 @@ function AgencySetup() {
 
   return (
     <Screen
+      account={<LogoutButton />}
       title="Set up your agency"
       subtitle="Three details, then you can start a brief. Crew runs in Mumbai for now."
       footer={{ primary: { label: 'Continue', onClick: save, loading: busy, disabled: !name || !email || !(Number(budget) > 0) } }}
@@ -157,6 +215,7 @@ function NewBrief() {
   return (
     <Screen
       label={agency.name}
+      account={<LogoutButton />}
       title="New brief"
       subtitle="Tell us the shoot. We match a crew that is free on the date and fits the budget."
       footer={{ primary: { label: 'Find my crew', onClick: find, loading: busy, disabled: !ready }, note: error ?? undefined }}

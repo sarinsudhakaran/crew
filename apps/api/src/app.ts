@@ -7,6 +7,7 @@ import { dbUp, type Db } from './db'
 import { agencyRoutes } from './routes/agencies'
 import { authRoutes } from './routes/auth'
 import { shootRoutes } from './routes/shoots'
+import { DEMO_ACCOUNTS } from './seed'
 
 export interface AppOptions {
   db: Db
@@ -37,6 +38,8 @@ export async function buildApp({ db, otp, cookieSecret, fixedOtp, webDist }: App
       authRoutes(api, { db, otp, fixedOtp })
       agencyRoutes(api, { db })
       shootRoutes(api, { db })
+      // Demo mode only: lets the login screen offer one-tap demo accounts.
+      if (fixedOtp) api.get('/demo', async () => ({ code: fixedOtp, accounts: DEMO_ACCOUNTS }))
     },
     { prefix: '/api' },
   )

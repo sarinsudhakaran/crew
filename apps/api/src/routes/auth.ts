@@ -50,6 +50,14 @@ export function authRoutes(app: FastifyInstance, { db, otp, fixedOtp }: { db: Db
     return reply.send({ user: { id: user.id, phone: user.phone, name: user.name } })
   })
 
+  app.post('/auth/logout', async (req, reply) => {
+    const raw = req.cookies[SESSION_COOKIE]
+    const token = raw ? req.unsignCookie(raw).value : null
+    if (token) await db.delete(sessions).where(eq(sessions.tokenHash, sha256(token)))
+    reply.clearCookie(SESSION_COOKIE, { path: '/' })
+    return reply.send({ ok: true })
+  })
+
   app.get('/me', async (req, reply) => {
     const user = await currentUser(db, req)
     if (!user) return reply.code(401).send({ error: 'Log in first.' })

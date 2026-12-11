@@ -45,4 +45,12 @@ describe('phone OTP login', () => {
     const app = await testApp()
     expect((await app.inject({ method: 'GET', url: '/api/me' })).statusCode).toBe(401)
   })
+
+  it('logs out: the session stops working', async () => {
+    const app = await testApp()
+    const { cookie } = await app.login()
+    const out = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie } })
+    expect(out.statusCode).toBe(200)
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie } })).statusCode).toBe(401)
+  })
 })

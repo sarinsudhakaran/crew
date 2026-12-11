@@ -1,5 +1,6 @@
 import type { Db } from './db'
-import { orgs, supplierBusyDates, supplierProfiles } from './schema'
+import { and, eq } from 'drizzle-orm'
+import { memberships, orgs, supplierBusyDates, supplierProfiles, users } from './schema'
 
 export type RoleId = 'studio' | 'photo' | 'mua' | 'gear' | 'assist'
 
@@ -72,8 +73,36 @@ const DEMO: NewSupplier[] = [
   ] as const).map(([name, fee, rating, jobs]) => ({ name, role: 'assist' as const, fee: rupees(fee), rating, jobs })),
 ]
 
-/** Seeds the Mumbai dataset into an empty database. Returns how many suppliers it added. */
+/** One-tap logins shown on the login screen in demo mode. */
+export const DEMO_ACCOUNTS: { phone: string | null; name: string; role: string }[] = [
+  { phone: '+919820000001', name: 'Riya Kapoor', role: 'Producer at Frame & Co.' },
+  /** No number: the login screen makes a fresh one each time, so sign-up always starts empty. */
+  { phone: null, name: 'New user', role: 'Starts from sign-up' },
+]
+
+/** Riya owns Frame & Co. Safe to run again. */
+async function seedDemoAccounts(db: Db) {
+  const [riya] = await db
+    .insert(users)
+    .values({ phone: DEMO_ACCOUNTS[0].phone!, name: DEMO_ACCOUNTS[0].name })
+    .onConflictDoUpdate({ target: users.phone, set: { name: DEMO_ACCOUNTS[0].name } })
+    .returning()
+  const [owned] = await db
+    .select({ id: orgs.id })
+    .from(memberships)
+    .innerJoin(orgs, eq(orgs.id, memberships.orgId))
+    .where(and(eq(memberships.userId, riya.id), eq(orgs.kind, 'agency')))
+  if (owned) return
+  const [agency] = await db
+    .insert(orgs)
+    .values({ kind: 'agency', name: 'Frame & Co.', city: 'Mumbai', workEmail: 'riya@frameandco.in', typicalBudget: rupees(150000) })
+    .returning()
+  await db.insert(memberships).values({ orgId: agency.id, userId: riya.id, role: 'owner' })
+}
+
+/** Seeds the Mumbai suppliers into an empty database and makes sure the demo accounts exist. */
 export async function seedDemo(db: Db) {
+  await seedDemoAccounts(db)
   const [existing] = await db.select({ id: supplierProfiles.orgId }).from(supplierProfiles).limit(1)
   if (existing) return { suppliers: 0 }
   for (const s of DEMO) await addSupplier(db, s)
