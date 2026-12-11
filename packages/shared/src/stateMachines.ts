@@ -9,10 +9,12 @@ interface Machine<S extends string, E extends string, C> {
   guards: Partial<Record<E, (c: C) => string | null>>
 }
 
-function run<S extends string, E extends string, C>(m: Machine<S, E, C>, state: string, event: E, ctx: C): TransitionResult<S> {
+function run<S extends string, E extends string, C>(m: Machine<S, E, C>, state: string, event: E, ctx?: C): TransitionResult<S> {
   const move = m.moves[event]
   if (!move || !move[0].includes(state as S)) return { ok: false, reason: `Cannot ${event} a ${m.noun} that is ${state}` }
-  const blocked = m.guards[event]?.(ctx)
+  const guard = m.guards[event]
+  if (guard && !ctx) return { ok: false, reason: `Cannot ${event} without checking its conditions` }
+  const blocked = guard?.(ctx as C)
   return blocked ? { ok: false, reason: blocked } : { ok: true, to: move[1] }
 }
 
@@ -120,10 +122,10 @@ const PAYOUT: Machine<PayoutState, PayoutEvent, PayoutContext> = {
 
 /* ---------- Entry point ---------- */
 
-export function transition(machine: 'shoot', state: string, event: ShootEvent, ctx: ShootContext): TransitionResult<ShootState>
-export function transition(machine: 'share', state: string, event: ShareEvent, ctx: ShareContext): TransitionResult<ShareState>
-export function transition(machine: 'payout', state: string, event: PayoutEvent, ctx: PayoutContext): TransitionResult<PayoutState>
-export function transition(machine: 'shoot' | 'share' | 'payout', state: string, event: string, ctx: unknown): TransitionResult<string> {
+export function transition(machine: 'shoot', state: string, event: ShootEvent, ctx?: ShootContext): TransitionResult<ShootState>
+export function transition(machine: 'share', state: string, event: ShareEvent, ctx?: ShareContext): TransitionResult<ShareState>
+export function transition(machine: 'payout', state: string, event: PayoutEvent, ctx?: PayoutContext): TransitionResult<PayoutState>
+export function transition(machine: 'shoot' | 'share' | 'payout', state: string, event: string, ctx?: unknown): TransitionResult<string> {
   if (machine === 'shoot') return run(SHOOT, state, event as ShootEvent, ctx as ShootContext)
   if (machine === 'share') return run(SHARE, state, event as ShareEvent, ctx as ShareContext)
   return run(PAYOUT, state, event as PayoutEvent, ctx as PayoutContext)

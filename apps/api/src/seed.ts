@@ -1,0 +1,81 @@
+import type { Db } from './db'
+import { orgs, supplierBusyDates, supplierProfiles } from './schema'
+
+export type RoleId = 'studio' | 'photo' | 'mua' | 'gear' | 'assist'
+
+export interface NewSupplier {
+  name: string
+  role: RoleId
+  /** Day rate in paise. */
+  fee: number
+  city?: string
+  rating?: number
+  jobs?: number
+  gstRegistered?: boolean
+  verified?: boolean
+  live?: boolean
+  busyDates?: string[]
+}
+
+/** Adds a supplier business with a live, verified profile unless told otherwise. */
+export async function addSupplier(db: Db, s: NewSupplier) {
+  const city = s.city ?? 'Mumbai'
+  const [org] = await db.insert(orgs).values({ kind: 'supplier', name: s.name, city }).returning()
+  await db.insert(supplierProfiles).values({
+    orgId: org.id,
+    role: s.role,
+    city,
+    fee: s.fee,
+    rating: s.rating ?? 4.5,
+    jobs: s.jobs ?? 20,
+    gstRegistered: s.gstRegistered ?? false,
+    verified: s.verified ?? true,
+    live: s.live ?? true,
+  })
+  if (s.busyDates?.length) await db.insert(supplierBusyDates).values(s.busyDates.map((date) => ({ orgId: org.id, date })))
+  return org
+}
+
+const rupees = (n: number) => n * 100
+
+/** Mumbai pilot dataset (spec FND-2): 10 studios, 5 gear houses, 30 crew. Fictional businesses. */
+const DEMO: NewSupplier[] = [
+  // Studios
+  ...([
+    ['Bandra Light Studio', 28000, 4.8, 64], ['Andheri Cyc Room', 22000, 4.5, 31], ['Lower Parel Loft', 36000, 4.9, 80],
+    ['Juhu Daylight House', 32000, 4.7, 45], ['Goregaon Stage 3', 18000, 4.2, 12], ['Khar Window Studio', 26000, 4.6, 38],
+    ['Worli Sea Room', 40000, 4.8, 52], ['Powai White Box', 20000, 4.3, 9], ['Colaba Courtyard', 34000, 4.7, 27],
+    ['Malad Prop Floor', 19000, 4.1, 6],
+  ] as const).map(([name, fee, rating, jobs]) => ({ name, role: 'studio' as const, fee: rupees(fee), rating, jobs, gstRegistered: true })),
+  // Gear houses
+  ...([
+    ['Lensworks Rentals', 14000, 4.7, 70], ['Grip & Glow', 11000, 4.4, 33], ['Prime Kit Mumbai', 18000, 4.8, 58],
+    ['Strobe Street', 9000, 4.2, 15], ['Flag & Frame', 12500, 4.5, 41],
+  ] as const).map(([name, fee, rating, jobs]) => ({ name, role: 'gear' as const, fee: rupees(fee), rating, jobs, gstRegistered: true })),
+  // Photographers
+  ...([
+    ['Sameer Rao', 48000, 4.9, 72, true], ['Kavya Iyer', 55000, 4.8, 61, true], ['Arjun Dsouza', 38000, 4.6, 34, true],
+    ['Neha Kulkarni', 42000, 4.7, 47, true], ['Rohan Bhatt', 30000, 4.4, 18, false], ['Tara Sethi', 65000, 4.9, 80, true],
+    ['Imran Shaikh', 34000, 4.5, 25, false], ['Meera Pillai', 46000, 4.7, 52, true], ['Dev Malhotra', 27000, 4.2, 8, false],
+    ['Ananya Ghosh', 40000, 4.6, 29, true], ['Kabir Nair', 52000, 4.8, 66, true, false], ['Pooja Rane', 36000, 4.5, 21, false, false],
+  ] as const).map(([name, fee, rating, jobs, gstRegistered, verified = true]) => ({ name, role: 'photo' as const, fee: rupees(fee), rating, jobs, gstRegistered, verified })),
+  // Makeup and hair
+  ...([
+    ['Ira Menon', 16000, 4.8, 58], ['Sana Qureshi', 14000, 4.6, 40], ['Ritu Chawla', 20000, 4.9, 71], ['Nisha Patel', 12000, 4.3, 14],
+    ['Farah Khan Studio', 22000, 4.7, 49], ['Leena Joshi', 11000, 4.2, 7], ['Aisha Mirza', 15000, 4.5, 26], ['Gauri Deshpande', 18000, 4.7, 44],
+    ['Zoya Ali', 13000, 4.4, 19], ['Priya Sawant', 17000, 4.6, 35],
+  ] as const).map(([name, fee, rating, jobs]) => ({ name, role: 'mua' as const, fee: rupees(fee), rating, jobs })),
+  // Assistant pairs
+  ...([
+    ['Two assistants', 8000, 4.7, 55], ['Set Hands Duo', 7000, 4.5, 30], ['Grip Pair Mumbai', 9000, 4.8, 62], ['Light Crew Two', 6000, 4.2, 11],
+    ['Run & Rig', 7500, 4.4, 24], ['Second Unit Pair', 10000, 4.9, 77], ['Cable Buddies', 5500, 4.1, 5], ['Frame Assist', 8500, 4.6, 39],
+  ] as const).map(([name, fee, rating, jobs]) => ({ name, role: 'assist' as const, fee: rupees(fee), rating, jobs })),
+]
+
+/** Seeds the Mumbai dataset into an empty database. Returns how many suppliers it added. */
+export async function seedDemo(db: Db) {
+  const [existing] = await db.select({ id: supplierProfiles.orgId }).from(supplierProfiles).limit(1)
+  if (existing) return { suppliers: 0 }
+  for (const s of DEMO) await addSupplier(db, s)
+  return { suppliers: DEMO.length }
+}

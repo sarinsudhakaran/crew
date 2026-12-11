@@ -38,6 +38,11 @@ describe('shoot', () => {
     if (!r.ok) expect(r.reason).toMatch(reason)
   })
 
+  it('needs no context for a move without a guard, and refuses a guarded move without one', () => {
+    expect(transition('shoot', 'draft', 'match')).toEqual({ ok: true, to: 'matched' })
+    expect(transition('shoot', 'contract_sent', 'all_signed')).toMatchObject({ ok: false })
+  })
+
   it('refuses a jump that skips steps', () => {
     expect(transition('shoot', 'draft', 'funds_received', READY)).toMatchObject({ ok: false })
   })

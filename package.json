@@ -37,7 +37,8 @@
     "vitest": "^2.1.9"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=20"
