@@ -1,4 +1,4 @@
-import { bigint, boolean, date, integer, pgEnum, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, date, integer, jsonb, pgEnum, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -7,6 +7,8 @@ export const users = pgTable('users', {
   id: id(),
   phone: text('phone').notNull().unique(),
   name: text('name'),
+  /** Crew ops: profile review, releases, holds, timelines. */
+  staff: boolean('staff').notNull().default(false),
   createdAt: createdAt(),
 })
 
@@ -67,6 +69,9 @@ export const supplierProfiles = pgTable('supplier_profiles', {
   /** Day rate in paise. */
   fee: bigint('fee', { mode: 'number' }).notNull(),
   gstRegistered: boolean('gst_registered').notNull().default(false),
+  /** Resident individual or HUF: decides the TDS exemption. */
+  individual: boolean('individual').notNull().default(true),
+  payoutSpeed: text('payout_speed', { enum: ['standard', 'same_day'] }).notNull().default('standard'),
 })
 
 export const supplierBusyDates = pgTable(
@@ -94,6 +99,17 @@ export const shoots = pgTable('shoots', {
   /** Paise, compared with the brand total. */
   budget: bigint('budget', { mode: 'number' }).notNull(),
   state: shootState('state').notNull().default('draft'),
+  /** Secret for the brand's link; set when funding is requested. */
+  brandToken: text('brand_token').unique(),
+  /** Paise; fixed when funding is requested. */
+  contractTotal: bigint('contract_total', { mode: 'number' }),
+  fundingMode: text('funding_mode', { enum: ['bank', 'credit'] }),
+  deliveryLink: text('delivery_link'),
+  imageCount: integer('image_count'),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  changeRounds: integer('change_rounds').notNull().default(0),
+  changeNote: text('change_note'),
+  fundingAlertSent: boolean('funding_alert_sent').notNull().default(false),
   createdAt: createdAt(),
 })
 
@@ -139,5 +155,105 @@ export const contractLines = pgTable('contract_lines', {
   status: lineStatus('status').notNull().default('pending'),
   signedAt: timestamp('signed_at', { withTimezone: true }),
   signedBy: uuid('signed_by').references(() => users.id),
+  createdAt: createdAt(),
+})
+
+/** One escrow virtual account per shoot. */
+export const escrowAccounts = pgTable('escrow_accounts', {
+  shootId: uuid('shoot_id').primaryKey().references(() => shoots.id),
+  accountNumber: text('account_number').notNull().unique(),
+  ifsc: text('ifsc').notNull(),
+  /** Paise credited so far. */
+  received: bigint('received', { mode: 'number' }).notNull().default(0),
+  /** Paise sent back to the brand (overfunding, refunds). */
+  refunded: bigint('refunded', { mode: 'number' }).notNull().default(0),
+})
+
+export const inboundPayments = pgTable('inbound_payments', {
+  id: id(),
+  shootId: uuid('shoot_id').notNull().references(() => shoots.id),
+  source: text('source', { enum: ['bank', 'nbfc'] }).notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  utr: text('utr').notNull(),
+  createdAt: createdAt(),
+})
+
+export const creditOffers = pgTable('credit_offers', {
+  id: id(),
+  shootId: uuid('shoot_id').notNull().references(() => shoots.id),
+  nbfc: text('nbfc').notNull(),
+  gstin: text('gstin').notNull(),
+  status: text('status', { enum: ['offered', 'accepted', 'declined'] }).notNull(),
+  days: integer('days').notNull(),
+  annualRate: real('annual_rate').notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  interest: bigint('interest', { mode: 'number' }).notNull(),
+  totalRepayable: bigint('total_repayable', { mode: 'number' }).notNull(),
+  reason: text('reason'),
+  createdAt: createdAt(),
+})
+
+export const shareState = pgEnum('share_state', ['pending', 'secured', 'queued', 'approved', 'paying', 'paid', 'refunded', 'held'])
+
+/** Each supplier's part of the escrow on one shoot. */
+export const shares = pgTable('shares', {
+  id: id(),
+  shootId: uuid('shoot_id').notNull().references(() => shoots.id),
+  lineId: uuid('line_id').notNull().unique().references(() => contractLines.id),
+  supplierOrgId: uuid('supplier_org_id').notNull().references(() => orgs.id),
+  /** Paise of fee due; can drop to half on a late cancellation. */
+  fee: bigint('fee', { mode: 'number' }).notNull(),
+  gst: bigint('gst', { mode: 'number' }).notNull(),
+  state: shareState('state').notNull().default('pending'),
+  checkedInAt: timestamp('checked_in_at', { withTimezone: true }),
+  /** Why the share was queued: wrap, approval, auto_approval, cancellation. */
+  trigger: text('trigger'),
+  holdReason: text('hold_reason'),
+  createdAt: createdAt(),
+})
+
+export const payouts = pgTable('payouts', {
+  id: id(),
+  shareId: uuid('share_id').notNull().references(() => shares.id),
+  state: text('state', { enum: ['requested', 'processing', 'paid', 'failed'] }).notNull(),
+  speed: text('speed', { enum: ['standard', 'same_day'] }).notNull(),
+  gross: bigint('gross', { mode: 'number' }).notNull(),
+  tds: bigint('tds', { mode: 'number' }).notNull(),
+  gstTcs: bigint('gst_tcs', { mode: 'number' }).notNull(),
+  speedFee: bigint('speed_fee', { mode: 'number' }).notNull(),
+  net: bigint('net', { mode: 'number' }).notNull(),
+  utr: text('utr'),
+  failure: text('failure'),
+  approvedBy: uuid('approved_by').references(() => users.id),
+  createdAt: createdAt(),
+})
+
+/** Append-only shoot timeline; also the audit log. */
+export const shootEvents = pgTable('shoot_events', {
+  id: id(),
+  shootId: uuid('shoot_id').notNull().references(() => shoots.id),
+  actorId: uuid('actor_id').references(() => users.id),
+  actor: text('actor').notNull(),
+  kind: text('kind').notNull(),
+  text: text('text').notNull(),
+  detail: jsonb('detail'),
+  createdAt: createdAt(),
+})
+
+export const ratings = pgTable('ratings', {
+  shootId: uuid('shoot_id').notNull().references(() => shoots.id),
+  fromOrgId: uuid('from_org_id').notNull().references(() => orgs.id),
+  toOrgId: uuid('to_org_id').notNull().references(() => orgs.id),
+  stars: integer('stars').notNull(),
+  note: text('note'),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.shootId, t.fromOrgId, t.toOrgId] })])
+
+export const notifications = pgTable('notifications', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  text: text('text').notNull(),
+  link: text('link'),
+  readAt: timestamp('read_at', { withTimezone: true }),
   createdAt: createdAt(),
 })

@@ -42,10 +42,10 @@ async function freshDb() {
 }
 
 /** A fresh app on its own in-memory Postgres. */
-export async function testApp() {
+export async function testApp(opts: { clock?: () => Date } = {}) {
   const db = await freshDb()
   const rec = recordingOtp()
-  const app = await buildApp({ db, otp: rec.otp, cookieSecret: 'test-secret-test-secret-test-secret' })
+  const app = await buildApp({ db, otp: rec.otp, cookieSecret: 'test-secret-test-secret-test-secret', devTools: true, ...opts })
 
   /** Logs a phone in and returns the cookie header to send on later requests. */
   async function login(phone = '+919820000001') {

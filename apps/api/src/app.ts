@@ -2,12 +2,15 @@ import cookie from '@fastify/cookie'
 import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
 import { ZodError } from 'zod'
+import { stubEscrow, type EscrowBank } from './adapters/escrow'
 import { stubKyc, type KycChecker } from './adapters/kyc'
+import { stubNbfc, type Nbfc } from './adapters/nbfc'
 import type { OtpSender } from './adapters/otp'
 import { dbUp, type Db } from './db'
 import { agencyRoutes } from './routes/agencies'
 import { authRoutes } from './routes/auth'
 import { shootActionRoutes, shootRoutes } from './routes/shoots'
+import { moneyRoutes } from './routes/money'
 import { supplierRoutes } from './routes/suppliers'
 import { DEMO_ACCOUNTS } from './seed'
 
@@ -16,6 +19,12 @@ export interface AppOptions {
   otp: OtpSender
   /** PAN and bank checks; the stub is used until a vendor is chosen. */
   kyc?: KycChecker
+  escrow?: EscrowBank
+  nbfc?: Nbfc
+  /** Current time; tests pin it. */
+  clock?: () => Date
+  /** Demo controls (simulate a bank credit) and shoot-day-on-any-date. Never in production with real users. */
+  devTools?: boolean
   cookieSecret: string
   /** Demo only: every OTP is this code. Never set in production. */
   fixedOtp?: string
@@ -23,7 +32,7 @@ export interface AppOptions {
   webDist?: string
 }
 
-export async function buildApp({ db, otp, kyc = stubKyc, cookieSecret, fixedOtp, webDist }: AppOptions) {
+export async function buildApp({ db, otp, kyc = stubKyc, escrow = stubEscrow, nbfc = stubNbfc, clock = () => new Date(), devTools = false, cookieSecret, fixedOtp, webDist }: AppOptions) {
   const app = Fastify({ logger: false })
   await app.register(cookie, { secret: cookieSecret })
 
@@ -44,6 +53,7 @@ export async function buildApp({ db, otp, kyc = stubKyc, cookieSecret, fixedOtp,
       shootRoutes(api, { db })
       shootActionRoutes(api, { db })
       supplierRoutes(api, { db, kyc })
+      moneyRoutes(api, { db, escrow, nbfc, clock, devTools, demoDates: devTools && !!fixedOtp })
       // Demo mode only: lets the login screen offer one-tap demo accounts.
       if (fixedOtp) api.get('/demo', async () => ({ code: fixedOtp, accounts: DEMO_ACCOUNTS }))
     },

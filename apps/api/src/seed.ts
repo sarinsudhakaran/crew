@@ -18,6 +18,8 @@ export interface NewSupplier {
   verified?: boolean
   live?: boolean
   busyDates?: string[]
+  /** Resident individual (TDS exemption applies). Defaults to true. */
+  individual?: boolean
 }
 
 /** Adds a person to an organisation. */
@@ -39,6 +41,7 @@ export async function addSupplier(db: Db, s: NewSupplier) {
     gstRegistered: s.gstRegistered ?? false,
     verified: s.verified ?? true,
     live: s.live ?? true,
+    individual: s.individual ?? true,
   })
   if (s.busyDates?.length) await db.insert(supplierBusyDates).values(s.busyDates.map((date) => ({ orgId: org.id, date })))
   return org

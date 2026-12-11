@@ -29,6 +29,13 @@
       "when": 1797006470115,
       "tag": "0003_contracts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797007040098,
+      "tag": "0004_money",
+      "breakpoints": true
     }
   ]
 }

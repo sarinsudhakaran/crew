@@ -1,5 +1,5 @@
 import { pct, type Paise } from './money'
-export type { Paise }
+
 
 export interface PriceLine {
   role: string

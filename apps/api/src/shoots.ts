@@ -1,7 +1,7 @@
 import { matchCrew, priceShoot, transition, type MatchSupplier } from '@crew/shared'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { Db } from './db'
-import { contractLines, orgs, shootRoles, shoots, supplierBusyDates, supplierProfiles } from './schema'
+import { contractLines, escrowAccounts, orgs, shares, shootEvents, shootRoles, shoots, supplierBusyDates, supplierProfiles } from './schema'
 import type { RoleId } from './seed'
 
 export type Shoot = typeof shoots.$inferSelect
@@ -80,9 +80,31 @@ export async function shootView(db: Db, shootId: string) {
   return {
     id: shoot.id, agencyId: shoot.agencyId, brand: shoot.brand, idea: shoot.idea, date: shoot.date, city: shoot.city,
     budget: shoot.budget, state: shoot.state, total, gap: Math.max(0, total - shoot.budget),
-    lines,
+    lines: await withShares(db, shoot.id, lines),
+    contractTotal: shoot.contractTotal,
+    fundingMode: shoot.fundingMode,
+    brandLink: shoot.brandToken ? `/b/${shoot.brandToken}` : null,
+    escrow: await escrowOf(db, shoot.id),
+    delivery: shoot.deliveryLink ? { link: shoot.deliveryLink, count: shoot.imageCount, changeRounds: shoot.changeRounds, changeNote: shoot.changeNote, deliveredAt: shoot.deliveredAt } : null,
+    timeline: (await db.select().from(shootEvents).where(eq(shootEvents.shootId, shoot.id)).orderBy(asc(shootEvents.createdAt)))
+      .map((e) => ({ kind: e.kind, actor: e.actor, text: e.text, at: e.createdAt })),
     picks: picks.map(({ role, supplier }) => ({ role, supplier: supplier && { id: supplier.id, name: supplier.name, fee: supplier.fee, rating: supplier.rating, jobs: supplier.jobs } })),
   }
+}
+
+async function escrowOf(db: Db, shootId: string) {
+  const [a] = await db.select().from(escrowAccounts).where(eq(escrowAccounts.shootId, shootId))
+  return a ? { accountNumber: a.accountNumber, ifsc: a.ifsc, received: a.received, refunded: a.refunded } : null
+}
+
+/** Adds each line's escrow share state and check-in time, once funding exists. */
+async function withShares<L extends { id: string }>(db: Db, shootId: string, lines: L[]) {
+  const rows = await db.select().from(shares).where(eq(shares.shootId, shootId))
+  const byLine = new Map(rows.map((r) => [r.lineId, r]))
+  return lines.map((l) => {
+    const s = byLine.get(l.id)
+    return { ...l, share: s ? { state: s.state, checkedInAt: s.checkedInAt, trigger: s.trigger } : null }
+  })
 }
 
 async function loadSuppliers(db: Db, city: string): Promise<Supplier[]> {

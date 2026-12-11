@@ -22,7 +22,7 @@ const NewShoot = z.object({
 })
 
 /** Agencies where this person may run briefs: owners and producers. */
-async function briefAgencies(db: Db, userId: string) {
+export async function briefAgencies(db: Db, userId: string) {
   const rows = await db
     .select({ id: orgs.id, role: memberships.role })
     .from(memberships)

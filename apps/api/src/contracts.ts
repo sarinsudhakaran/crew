@@ -45,7 +45,7 @@ export async function supplierOrgsOf(db: Db, userId: string) {
   return rows.map((r) => r.id)
 }
 
-async function lineFor(db: Db, userId: string, lineId: string) {
+export async function lineFor(db: Db, userId: string, lineId: string) {
   const [line] = await db.select().from(contractLines).where(eq(contractLines.id, lineId))
   if (!line || !(await supplierOrgsOf(db, userId)).includes(line.supplierOrgId)) return null
   return line
