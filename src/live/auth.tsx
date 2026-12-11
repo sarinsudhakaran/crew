@@ -11,6 +11,7 @@ export function Gate() {
   const me = useMe()
   if (!me) return <Loading />
   if (me === 'out') return <Navigate to="/app/login" replace />
+  if (me.staff) return <Navigate to="/app/ops" replace />
   if (agencyOf(me)) return <Navigate to="/app/shoots" replace />
   if (me.orgs.some((o) => o.kind === 'supplier')) return <Navigate to="/app/bookings" replace />
   return <Navigate to="/app/start" replace />
@@ -120,6 +121,7 @@ export function AgencySetup() {
   const [error, setError] = React.useState<string | null>(null)
   if (!me) return <Loading />
   if (me === 'out') return <Navigate to="/app/login" replace />
+  if (me.staff) return <Navigate to="/app/ops" replace />
   if (agencyOf(me)) return <Navigate to="/app/shoots" replace />
 
   const save = async () => {

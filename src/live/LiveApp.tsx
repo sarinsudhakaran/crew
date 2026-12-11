@@ -1,7 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AgencySetup, Gate, Login } from './auth'
-import { NewBrief, ShootDetail, Shoots } from './producer'
-import { BookingDetail, Kyc, Start, SupplierHome, SupplierJoin } from './supplier'
+import { BrandPage } from './brand'
+import { CancelShoot, Invoice, NewBrief, Rebook, ShootDetail, Shoots } from './producer'
+import { BookingDetail, Deliver, Kyc, Start, SupplierHome, SupplierJoin, SupplierMoneyScreen } from './supplier'
+import { InboxScreen } from './inbox'
+import { OpsHome, OpsShoot } from './ops'
 
 export function LiveRoutes() {
   return (
@@ -14,6 +17,15 @@ export function LiveRoutes() {
       <Route path="/app/bookings" element={<SupplierHome />} />
       <Route path="/app/bookings/:id" element={<BookingDetail />} />
       <Route path="/app/kyc" element={<Kyc />} />
+      <Route path="/app/shoots/:id/cancel" element={<CancelShoot />} />
+      <Route path="/app/shoots/:id/rebook" element={<Rebook />} />
+      <Route path="/app/shoots/:id/invoice" element={<Invoice />} />
+      <Route path="/b/:token" element={<BrandPage />} />
+      <Route path="/app/bookings/:id/deliver" element={<Deliver />} />
+      <Route path="/app/money" element={<SupplierMoneyScreen />} />
+      <Route path="/app/inbox" element={<InboxScreen />} />
+      <Route path="/app/ops" element={<OpsHome />} />
+      <Route path="/app/ops/shoots/:id" element={<OpsShoot />} />
       <Route path="/app/brief" element={<NewBrief />} />
       <Route path="/app/shoots" element={<Shoots />} />
       <Route path="/app/shoots/:id" element={<ShootDetail />} />

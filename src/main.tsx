@@ -10,7 +10,7 @@ import { LiveRoutes } from './live/LiveApp'
 const path = window.location.pathname
 const isGallery = path.startsWith('/screens')
 const isComponents = path.startsWith('/components')
-const isLive = path === '/app' || path.startsWith('/app/')
+const isLive = path === '/app' || path.startsWith('/app/') || path.startsWith('/b/')
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   isComponents ? (

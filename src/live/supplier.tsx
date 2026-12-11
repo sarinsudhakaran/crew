@@ -1,15 +1,37 @@
 import * as React from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BadgeCheck, CalendarClock, ChevronRight, Inbox } from 'lucide-react'
-import { Badge, type BadgeStatus, Card, ChoiceGroup, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle } from '@/ui'
-import { api, type Booking, type RoleId, type SupplierMe } from './api'
-import { dayLabel, errorText, Loading, LogoutButton, roleLabel, ROLES, rupees, useMe } from './common'
+import { Badge, type BadgeStatus, Card, ChoiceGroup, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, StatTile } from '@/ui'
+import { api, type Booking, type RoleId, type SupplierMe, type SupplierMoney } from './api'
+import { dayLabel, errorText, InboxButton, Loading, LogoutButton, roleLabel, ROLES, rupees, useMe } from './common'
 
 const LINE: Record<Booking['status'], { label: string; status: BadgeStatus }> = {
   pending: { label: 'Waiting for you', status: 'warning' },
   signed: { label: 'Booked', status: 'success' },
   declined: { label: 'Declined', status: 'neutral' },
 }
+const PAY: Record<string, string> = {
+  pending: 'You signed and are booked. Waiting for the brand to fund the escrow.',
+  secured: 'Your pay is secured in escrow.',
+  queued: 'Work done. Your payout is with Crew for release.',
+  approved: 'Payout approved. Sending to your bank.',
+  paying: 'Sending to your bank.',
+  paid: 'Paid. See Money for the UTR and tax lines.',
+  refunded: 'Not paid: you did not check in, or the shoot was cancelled early.',
+  held: 'Your payout is on hold while Crew checks a dispute.',
+}
+
+function PayStatus({ booking }: { booking: Booking }) {
+  const state = booking.share?.state ?? 'pending'
+  const tone: BadgeStatus = state === 'paid' || state === 'secured' ? 'success' : state === 'held' || state === 'refunded' ? 'danger' : 'info'
+  return (
+    <div className="grid gap-2">
+      <Badge status={tone}>{PAY[state]}</Badge>
+      {booking.share?.checkedInAt && <p className="text-caption text-ink-mute">{`Checked in at ${new Date(booking.share.checkedInAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}</p>}
+    </div>
+  )
+}
+
 const stageText = (stage: Booking['stage']) =>
   stage === 'approval' ? 'Paid after the brand approves the images, or 3 days after you send them' : 'Paid at wrap, once you have checked in'
 
@@ -29,7 +51,7 @@ export function SupplierHome() {
   const rest = list.filter((b) => b.status !== 'pending')
 
   return (
-    <Screen label={me.name} account={<LogoutButton />} title="Your bookings" subtitle={me.status === 'live' ? 'Requests to sign, and the shoots you are booked on.' : 'Your profile is under review. Crew checks new profiles within 1 working day.'}>
+    <Screen label={me.name} account={<><InboxButton /><LogoutButton /></>} title="Your bookings" subtitle={me.status === 'live' ? 'Requests to sign, and the shoots you are booked on.' : 'Your profile is under review. Crew checks new profiles within 1 working day.'}>
       {me.kyc?.status !== 'verified' && (
         <Card className="mb-6 flex items-center gap-4 p-4">
           <BadgeCheck className="h-6 w-6 shrink-0 text-warning" aria-hidden />
@@ -37,6 +59,9 @@ export function SupplierHome() {
           <Link to="/app/kyc" className="text-button font-semibold underline underline-offset-4">Verify</Link>
         </Card>
       )}
+      <Link to="/app/money" className="mb-6 flex min-h-target items-center justify-between rounded-lg border border-line bg-surface p-4 text-body font-semibold hover:bg-raised">
+        Money: secured, paid, tax lines <ChevronRight className="h-5 w-5 text-ink-mute" aria-hidden />
+      </Link>
       {list.length === 0 ? (
         <EmptyState icon={Inbox} title="No requests yet" body="When a producer picks you for a shoot, the request shows here." />
       ) : (
@@ -84,26 +109,36 @@ export function BookingDetail() {
   if (booking === 'missing' || me === 'none') return <Navigate to="/app/bookings" replace />
   const verified = me.kyc?.status === 'verified'
 
-  const act = async (what: 'sign' | 'decline') => {
+  const act = async (what: 'sign' | 'decline' | 'checkin') => {
     setBusy(true); setError(null)
     try { await api.post(`/bookings/${booking.id}/${what}`); await load() } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
   const pending = booking.status === 'pending'
+  const share = booking.share
+  const canCheckIn = booking.status === 'signed' && booking.shootState === 'live' && share && !share.checkedInAt
+  const canDeliver = booking.stage === 'approval' && share?.state === 'secured' && (booking.shootState === 'wrapped' || (booking.shootState === 'delivered' && !!booking.delivery?.changeNote))
+  const footer = pending ? {
+    primary: verified
+      ? { label: 'Sign the contract', onClick: () => act('sign'), loading: busy }
+      : { label: 'Verify PAN and bank', onClick: () => nav(`/app/kyc?next=/app/bookings/${booking.id}`) },
+    secondary: { label: 'Decline', onClick: () => act('decline'), danger: true },
+    note: error ?? undefined,
+  } : canCheckIn ? {
+    primary: { label: 'Check in', onClick: () => act('checkin'), loading: busy },
+    note: error ?? 'Check in when you arrive. Your pay is released only after check-in.',
+  } : canDeliver ? {
+    primary: { label: booking.delivery?.changeNote ? 'Send the changed images' : 'Send the images', onClick: () => nav(`/app/bookings/${booking.id}/deliver`) },
+    note: booking.delivery?.changeNote ? `The brand asked: “${booking.delivery.changeNote}”` : 'Share a link to the final images. The brand has 3 days to review.',
+  } : undefined
   return (
     <Screen
       onBack={back}
       title={booking.brand}
       subtitle={`${roleLabel(booking.role)} · ${dayLabel(booking.date)} · ${booking.city}`}
-      footer={pending ? {
-        primary: verified
-          ? { label: 'Sign the contract', onClick: () => act('sign'), loading: busy }
-          : { label: 'Verify PAN and bank', onClick: () => nav(`/app/kyc?next=/app/bookings/${booking.id}`) },
-        secondary: { label: 'Decline', onClick: () => act('decline'), danger: true },
-        note: error ?? undefined,
-      } : undefined}
+      footer={footer}
     >
       <div className="grid max-w-prose gap-6">
-        {booking.status === 'signed' && <Badge status="success">You signed. You are booked on this shoot.</Badge>}
+        {booking.status === 'signed' && <PayStatus booking={booking} />}
         {booking.status === 'declined' && <Badge status="neutral">You declined this request.</Badge>}
         <section>
           <SectionTitle>The work</SectionTitle>
@@ -216,6 +251,75 @@ export function SupplierJoin() {
         <ChoiceGroup legend="What do you do?" value={role} onChange={(v) => setRole(v as RoleId)} options={ROLES.map((r) => ({ value: r.id, title: r.label }))} />
         <Field label="Day rate (₹)" hint="Digits only, like 45000"><Input inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value.replace(/\D/g, ''))} /></Field>
         <ChoiceGroup legend="Do you have a GSTIN?" value={gst} onChange={setGst} options={[{ value: 'yes', title: 'Yes', detail: 'Brands pay 18% GST on your fee' }, { value: 'no', title: 'No' }]} />
+      </div>
+    </Screen>
+  )
+}
+
+export function Deliver() {
+  const nav = useNavigate()
+  const { id } = useParams()
+  const [link, setLink] = React.useState('')
+  const [count, setCount] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const send = async () => {
+    setBusy(true); setError(null)
+    try { await api.post(`/bookings/${id}/deliver`, { link: link.trim(), count: Number(count) }); nav(`/app/bookings/${id}`, { replace: true }) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Screen onBack={() => nav(-1)} title="Send the images" subtitle="A link to a folder the brand can open: Google Drive, Dropbox or WeTransfer."
+      footer={{ primary: { label: 'Send to the brand', onClick: send, loading: busy, disabled: !link || !(Number(count) > 0) }, note: error ?? undefined }}>
+      <div className="grid max-w-prose gap-5">
+        <Field label="Link to the images"><Input type="url" inputMode="url" placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} /></Field>
+        <Field label="Number of images"><Input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, ''))} /></Field>
+      </div>
+    </Screen>
+  )
+}
+
+/** PAY-6: what is secured, what is paid, and every payout with its tax lines. */
+export function SupplierMoneyScreen() {
+  const nav = useNavigate()
+  const [m, setM] = React.useState<SupplierMoney | null>(null)
+  const load = React.useCallback(() => api.get<SupplierMoney>('/supplier/money').then(setM), [])
+  React.useEffect(() => { load() }, [load])
+  if (!m) return <Loading />
+  const setSpeed = async (speed: string) => { await api.post('/supplier/speed', { speed }); load() }
+  return (
+    <Screen onBack={() => nav('/app/bookings')} title="Money" subtitle="Your pay sits in escrow from the day the brand funds the shoot.">
+      <div className="grid max-w-prose gap-6">
+        <div className="grid grid-cols-2 gap-3">
+          <StatTile label="Secured in escrow" value={<Money value={rupees(m.secured)} size="amount" />} />
+          <StatTile label="Paid to you" value={<Money value={rupees(m.paid)} size="amount" />} />
+        </div>
+        <ChoiceGroup legend="Payout speed" value={m.speed} onChange={setSpeed} options={[
+          { value: 'standard', title: 'Standard: next working day', detail: 'Free' },
+          { value: 'same_day', title: 'Same day', detail: '2% of the payout' },
+        ]} />
+        <section>
+          <SectionTitle>Payouts</SectionTitle>
+          {m.payouts.length === 0 ? <p className="mt-2 text-body text-ink-mute">No payouts yet.</p> : (
+            <ul className="mt-3 grid gap-3">
+              {m.payouts.map((p) => (
+                <Card as="li" key={p.id} className="p-4">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-section font-semibold">{p.brand}</span>
+                    <Badge status={p.state === 'paid' ? 'success' : p.state === 'failed' ? 'danger' : 'info'}>{p.state === 'paid' ? 'Paid' : p.state === 'failed' ? 'Failed: update your bank' : 'Processing'}</Badge>
+                  </div>
+                  <DataRow label="Fee + GST" value={<Money value={rupees(p.gross)} />} />
+                  <DataRow label="TDS (income tax, section 194-O)" value={p.tds ? <Money value={-rupees(p.tds)} /> : 'None'} />
+                  <DataRow label="GST TCS (section 52)" value={p.gstTcs ? <Money value={-rupees(p.gstTcs)} /> : 'None'} />
+                  {p.speedFee > 0 && <DataRow label="Same-day fee" value={<Money value={-rupees(p.speedFee)} />} />}
+                  <DataRow label="To your bank" value={<Money value={rupees(p.net)} />} total />
+                  {p.utr && <p className="mt-2 text-caption text-ink-mute">{`UTR ${p.utr}`}</p>}
+                  {p.state === 'failed' && <Link className="mt-2 inline-block text-button font-semibold underline underline-offset-4" to="/app/kyc">Update bank account</Link>}
+                </Card>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-caption text-ink-mute">TDS and GST TCS are deposited against your PAN and GSTIN. They show in your Form 26AS and GSTR-2B, and you can claim them back.</p>
+        </section>
       </div>
     </Screen>
   )

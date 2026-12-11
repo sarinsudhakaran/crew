@@ -4,7 +4,8 @@ import { z } from 'zod'
 import type { KycChecker } from '../adapters/kyc'
 import { declineLine, signLine, supplierOrgsOf } from '../contracts'
 import type { Db } from '../db'
-import { contractLines, memberships, orgs, shoots, supplierKyc, supplierProfiles } from '../schema'
+import { contractLines, memberships, orgs, shares, shoots, supplierKyc, supplierProfiles } from '../schema'
+import { paymentScore } from './money'
 import { City } from './agencies'
 import { requireUser } from './session'
 
@@ -78,15 +79,20 @@ export function supplierRoutes(app: FastifyInstance, { db, kyc }: { db: Db; kyc:
     const mine = await supplierOrgsOf(db, user.id)
     if (!mine.length) return reply.send([])
     const rows = await db
-      .select({ l: contractLines, s: shoots, agency: orgs.name })
+      .select({ l: contractLines, s: shoots, agency: orgs.name, share: shares })
       .from(contractLines)
       .innerJoin(shoots, eq(shoots.id, contractLines.shootId))
+      .leftJoin(shares, eq(shares.lineId, contractLines.id))
       .innerJoin(orgs, eq(orgs.id, shoots.agencyId))
       .where(inArray(contractLines.supplierOrgId, mine))
       .orderBy(desc(contractLines.createdAt))
-    return reply.send(rows.map(({ l, s, agency }) => ({
+    const scores = new Map<string, string>()
+    for (const { s } of rows) if (!scores.has(s.agencyId)) scores.set(s.agencyId, await paymentScore(db, s.agencyId))
+    return reply.send(rows.map(({ l, s, agency, share }) => ({
       id: l.id, shootId: s.id, brand: s.brand, idea: s.idea, date: s.date, city: s.city, shootState: s.state,
-      role: l.role, fee: l.fee, gst: l.gst, stage: l.stage, status: l.status, agency, paymentScore: 'New',
+      role: l.role, fee: l.fee, gst: l.gst, stage: l.stage, status: l.status, agency, paymentScore: scores.get(s.agencyId)!,
+      share: share ? { state: share.state, checkedInAt: share.checkedInAt, fee: share.fee, gst: share.gst } : null,
+      delivery: l.stage === 'approval' && s.deliveryLink ? { link: s.deliveryLink, count: s.imageCount, changeNote: s.changeNote, changeRounds: s.changeRounds } : null,
     })))
   })
 

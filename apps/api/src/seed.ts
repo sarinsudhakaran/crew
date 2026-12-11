@@ -1,7 +1,10 @@
 import type { Db } from './db'
 import { and, eq } from 'drizzle-orm'
-import { contractLines, memberships, orgs, shoots, supplierBusyDates, supplierKyc, supplierProfiles, users } from './schema'
+import { contractLines, memberships, orgs, shares, shootRoles, shoots, supplierBusyDates, supplierKyc, supplierProfiles, users } from './schema'
 import { sendContract } from './contracts'
+import { stubEscrow } from './adapters/escrow'
+import { stubNbfc } from './adapters/nbfc'
+import { approve, checkIn, deliver, receiveFunds, releaseShare, requestFunding, startDay, wrap, type MoneyDeps } from './money'
 import { createShoot, matchShoot } from './shoots'
 
 export type RoleId = 'studio' | 'photo' | 'mua' | 'gear' | 'assist'
@@ -88,6 +91,7 @@ export const DEMO_ACCOUNTS: { phone: string | null; name: string; role: string }
   { phone: '+919820000001', name: 'Riya Kapoor', role: 'Producer at Frame & Co.' },
   { phone: '+919820000002', name: 'Sameer Rao', role: 'Photographer · a booking request is waiting' },
   { phone: '+919820000003', name: 'Ira Menon', role: 'Makeup and hair · PAN and bank not verified yet' },
+  { phone: '+919820000004', name: 'Neha Joshi', role: 'Crew ops · releases payouts' },
   /** No number: the login screen makes a fresh one each time, so sign-up always starts empty. */
   { phone: null, name: 'New user', role: 'Starts from sign-up' },
 ]
@@ -145,6 +149,55 @@ async function seedDemoContract(db: Db) {
   }
 }
 
+const demoDeps = (db: Db): MoneyDeps => ({ db, escrow: stubEscrow, nbfc: stubNbfc, clock: () => new Date(), demoDates: true })
+
+async function signAll(db: Db, shootId: string) {
+  await db.update(contractLines).set({ status: 'signed', signedAt: new Date() }).where(eq(contractLines.shootId, shootId))
+  await db.update(shoots).set({ state: 'signed' }).where(eq(shoots.id, shootId))
+}
+
+/** Kora Jewellery: everyone signed and the brand funded by bank transfer. Ready for shoot day. */
+async function seedFundedKora(db: Db) {
+  const [kora] = await db.select().from(shoots).where(and(eq(shoots.brand, 'Kora Jewellery'), eq(shoots.state, 'matched'))).limit(1)
+  if (!kora) return
+  const deps = demoDeps(db)
+  if (!(await sendContract(db, kora, { gap: 0 })).ok) return
+  await signAll(db, kora.id)
+  const [fresh] = await db.select().from(shoots).where(eq(shoots.id, kora.id))
+  const [riya] = await db.select().from(users).where(eq(users.phone, DEMO_ACCOUNTS[0].phone!))
+  await requestFunding(deps, fresh, riya.id)
+  const [funding] = await db.select().from(shoots).where(eq(shoots.id, kora.id))
+  await receiveFunds(deps, funding, { source: 'bank', amount: funding.contractTotal!, utr: 'HDFCN52026121100481' })
+}
+
+/** Saanjh Ethnic: a finished shoot from November with Sameer on camera, every supplier paid. */
+async function seedCompletedShoot(db: Db) {
+  const [riya] = await db.select().from(users).where(eq(users.phone, DEMO_ACCOUNTS[0].phone!))
+  const [agency] = await db.select({ id: orgs.id }).from(memberships).innerJoin(orgs, eq(orgs.id, memberships.orgId)).where(and(eq(memberships.userId, riya.id), eq(orgs.kind, 'agency')))
+  const [done] = await db.select({ id: shoots.id }).from(shoots).where(and(eq(shoots.agencyId, agency.id), eq(shoots.brand, 'Saanjh Ethnic')))
+  const [sameer] = await db.select({ id: orgs.id }).from(orgs).where(and(eq(orgs.kind, 'supplier'), eq(orgs.name, 'Sameer Rao')))
+  if (done || !sameer) return
+  const deps = demoDeps(db)
+  const shoot = await createShoot(db, { agencyId: agency.id, createdBy: riya.id, city: 'Mumbai', brand: 'Saanjh Ethnic', idea: 'Wedding-season lookbook, 8 looks, 40 images', date: '2026-11-20', budget: rupees(130000), roles: (['studio', 'photo', 'mua'] as RoleId[]).map((role) => ({ role })) })
+  await matchShoot(db, shoot)
+  await db.update(shootRoles).set({ supplierOrgId: sameer.id }).where(and(eq(shootRoles.shootId, shoot.id), eq(shootRoles.role, 'photo')))
+  const load = async () => (await db.select().from(shoots).where(eq(shoots.id, shoot.id)))[0]
+  if (!(await sendContract(db, await load(), { gap: 0 })).ok) return
+  await signAll(db, shoot.id)
+  await requestFunding(deps, await load(), riya.id)
+  const funding = await load()
+  await receiveFunds(deps, funding, { source: 'bank', amount: funding.contractTotal!, utr: 'ICICN52026111500217' })
+  await startDay(deps, await load(), riya.id)
+  const lines = await db.select().from(contractLines).where(eq(contractLines.shootId, shoot.id))
+  for (const l of lines) await checkIn(deps, l.id, riya.id)
+  await wrap(deps, await load(), riya.id)
+  const photo = lines.find((l) => l.role === 'photo')!
+  await deliver(deps, photo.id, riya.id, { link: 'https://drive.example.com/saanjh-final', count: 40 })
+  await approve(deps, await load(), 'approval')
+  const [neha] = await db.select().from(users).where(eq(users.phone, '+919820000004'))
+  for (const sh of await db.select().from(shares).where(and(eq(shares.shootId, shoot.id), eq(shares.state, 'queued')))) await releaseShare(deps, sh.id, neha.id)
+}
+
 /** Seeds the Mumbai suppliers into an empty database and makes sure the demo accounts exist. */
 export async function seedDemo(db: Db) {
   const [existing] = await db.select({ id: supplierProfiles.orgId }).from(supplierProfiles).limit(1)
@@ -159,5 +212,8 @@ export async function seedDemo(db: Db) {
   await linkSupplierLogin(db, '+919820000002', 'Sameer Rao', true)
   await linkSupplierLogin(db, '+919820000003', 'Ira Menon', false)
   await seedDemoContract(db)
+  await db.insert(users).values({ phone: '+919820000004', name: 'Neha Joshi', staff: true }).onConflictDoUpdate({ target: users.phone, set: { staff: true, name: 'Neha Joshi' } })
+  await seedFundedKora(db)
+  await seedCompletedShoot(db)
   return { suppliers: existing ? 0 : DEMO.length }
 }

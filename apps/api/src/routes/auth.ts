@@ -66,7 +66,7 @@ export function authRoutes(app: FastifyInstance, { db, otp, fixedOtp }: { db: Db
       .from(memberships)
       .innerJoin(orgs, eq(orgs.id, memberships.orgId))
       .where(eq(memberships.userId, user.id))
-    return reply.send({ id: user.id, phone: user.phone, name: user.name, orgs: myOrgs })
+    return reply.send({ id: user.id, phone: user.phone, name: user.name, staff: user.staff, orgs: myOrgs })
   })
 }
 

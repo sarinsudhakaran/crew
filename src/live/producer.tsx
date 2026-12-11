@@ -2,8 +2,8 @@ import * as React from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Camera, ChevronRight, ClipboardList, SearchX } from 'lucide-react'
 import { Avatar, Badge, Button, Card, Checkbox, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, Stars } from '@/ui'
-import { api, ApiError, type MatchResult, type RoleId, type ShootSummary } from './api'
-import { agencyOf, dayLabel, errorText, Loading, LogoutButton, roleLabel, ROLES, rupees, stateOf, useMe } from './common'
+import { api, ApiError, type MatchResult, type RoleId, type ShootSummary, type TimelineEvent } from './api'
+import { agencyOf, dayLabel, errorText, InboxButton, Loading, LogoutButton, roleLabel, ROLES, rupees, stateOf, useMe } from './common'
 
 export function NewBrief() {
   const nav = useNavigate()
@@ -81,16 +81,31 @@ function Crew({ result, onBack, onChange }: { result: MatchResult; onBack: () =>
     setBusy(true); setError(null)
     try { onChange(await api.post<MatchResult>(path, body)) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
-  const footerAction =
-    result.state === 'matched'
-      ? { label: 'Send contract', onClick: () => run(`/shoots/${result.id}/contract`), loading: busy, disabled: result.gap > 0 }
-      : result.state === 'contract_sent'
-        ? { label: 'Request funding', onClick: () => {}, disabled: true }
-        : { label: 'Request funding', onClick: () => {}, disabled: true }
-  const footerNote =
-    error ?? (result.state === 'matched' ? (result.gap > 0 ? 'Over budget: change the brief before sending the contract.' : 'One contract goes to every supplier to sign.')
-      : result.state === 'contract_sent' ? `${signed} of ${active.length} signed${open.length ? ` · ${open.length} to replace` : ''}`
-      : 'Everyone has signed.')
+  const nav = useNavigate()
+  const go = (sub: string) => nav(`/app/shoots/${result.id}/${sub}`)
+  const brandUrl = result.brandLink ? `${window.location.origin}${result.brandLink}` : ''
+  const received = result.escrow?.received ?? 0
+  const checkedIn = active.filter((l) => l.share?.checkedInAt).length
+  const cancellable = ['matched', 'contract_sent', 'signed', 'funding_requested', 'funded'].includes(result.state)
+  const cancelAction = cancellable ? { label: 'Cancel shoot', onClick: () => go('cancel'), danger: true } : undefined
+  const [copied, setCopied] = React.useState(false)
+  const copyLink = async () => { await navigator.clipboard?.writeText(brandUrl); setCopied(true) }
+  const byState: Record<string, { primary?: { label: string; onClick: () => void; loading?: boolean; disabled?: boolean }; note: string }> = {
+    matched: { primary: { label: 'Send contract', onClick: () => run(`/shoots/${result.id}/contract`), loading: busy, disabled: result.gap > 0 }, note: result.gap > 0 ? 'Over budget: change the brief before sending the contract.' : 'One contract goes to every supplier to sign.' },
+    contract_sent: { primary: { label: 'Request funding', onClick: () => {}, disabled: true }, note: `${signed} of ${active.length} signed${open.length ? ` · ${open.length} to replace` : ''}` },
+    signed: { primary: { label: 'Request funding from the brand', onClick: () => run(`/shoots/${result.id}/funding`), loading: busy }, note: 'Everyone has signed. Crew makes a payment link for the brand.' },
+    funding_requested: { primary: { label: copied ? 'Link copied' : 'Copy the brand link', onClick: copyLink }, note: `₹${rupees(received).toLocaleString('en-IN')} of ₹${rupees(result.contractTotal ?? result.total).toLocaleString('en-IN')} received. Send the link to the brand.` },
+    funded: { primary: { label: 'Start shoot day', onClick: () => run(`/shoots/${result.id}/start`), loading: busy }, note: 'Funded. Every supplier’s pay is secured in escrow.' },
+    live: { primary: { label: 'Wrap the shoot', onClick: () => run(`/shoots/${result.id}/wrap`), loading: busy }, note: `${checkedIn} of ${active.length} checked in. Anyone not checked in at wrap is refunded to the brand.` },
+    wrapped: { note: 'Wrapped. Waiting for the photographer to send the images.' },
+    delivered: { note: result.delivery?.changeNote ? 'The brand asked for changes. The photographer is on it.' : 'Images sent. Waiting for the brand to approve (auto-approves in 3 days).' },
+    approved: { note: 'Approved. Crew ops is releasing the payouts.' },
+    completed: { primary: { label: 'Rebook this crew', onClick: () => go('rebook') }, note: 'Every supplier is paid.' },
+    cancelled: { note: 'Cancelled.' },
+  }
+  const now = byState[result.state] ?? { note: '' }
+  const footerAction = now.primary
+  const footerNote = error ?? now.note
   return (
     <Screen
       label={stateOf(result.state).label}
@@ -100,6 +115,7 @@ function Crew({ result, onBack, onChange }: { result: MatchResult; onBack: () =>
       footer={{
         total: { label: 'Brand pays', amount: <Money value={rupees(result.total)} size="amount" /> },
         primary: footerAction,
+        secondary: cancelAction,
         note: footerNote,
       }}
     >
@@ -145,7 +161,7 @@ function Crew({ result, onBack, onChange }: { result: MatchResult; onBack: () =>
                       <p className="text-caption font-semibold uppercase text-ink-mute">{roleLabel(l.role)}</p>
                       <p className="text-body font-semibold">{l.supplier}</p>
                     </div>
-                    <Badge status={LINE_BADGE[l.status].status}>{LINE_BADGE[l.status].label}</Badge>
+                    {l.share ? <ShareBadge state={l.share.state} checkedIn={!!l.share.checkedInAt} live={result.state === 'live'} /> : <Badge status={LINE_BADGE[l.status].status}>{LINE_BADGE[l.status].label}</Badge>}
                   </div>
                 ))}
               </Card>
@@ -159,11 +175,170 @@ function Crew({ result, onBack, onChange }: { result: MatchResult; onBack: () =>
           <section>
             <SectionTitle>What the brand pays</SectionTitle>
             <Card className="mt-3 p-4">
-              <DataRow label="Crew fees, GST and Crew's 5% fee" value={<Money value={rupees(result.total)} />} total />
+              <DataRow label="Crew fees, GST and Crew's 5% fee" value={<Money value={rupees(result.contractTotal ?? result.total)} />} total />
+              {result.escrow && <DataRow label="Received in escrow" value={<Money value={rupees(result.escrow.received)} />} />}
+              {result.escrow && result.escrow.refunded > 0 && <DataRow label="Refunded to the brand" value={<Money value={rupees(result.escrow.refunded)} />} />}
+              {result.fundingMode === 'credit' && <DataRow label="Funding" value="Pay later (NBFC)" />}
             </Card>
+            {result.brandLink && (
+              <div className="mt-3 flex flex-wrap gap-3">
+                <Link className="text-button font-semibold underline underline-offset-4" to={result.brandLink}>Open the brand page</Link>
+                <Link className="text-button font-semibold underline underline-offset-4" to={`/app/shoots/${result.id}/invoice`}>Crew fee invoice</Link>
+              </div>
+            )}
           </section>
+          {result.delivery && (
+            <section>
+              <SectionTitle>Images</SectionTitle>
+              <Card className="mt-3 p-4">
+                <DataRow label="Sent" value={`${result.delivery.count} images`} />
+                <DataRow label="Change rounds used" value={`${result.delivery.changeRounds} of 2`} />
+                <a className="mt-2 inline-block text-button font-semibold underline underline-offset-4" href={result.delivery.link} target="_blank" rel="noreferrer">Open the images</a>
+              </Card>
+            </section>
+          )}
+          {result.state === 'completed' && <RateCrew result={result} onDone={onChange} />}
+          {result.timeline && result.timeline.length > 0 && <Timeline events={result.timeline} />}
         </div>
       )}
+    </Screen>
+  )
+}
+
+const SHARE: Record<string, { label: string; status: 'success' | 'warning' | 'info' | 'neutral' | 'danger' }> = {
+  pending: { label: 'Signed', status: 'success' },
+  secured: { label: 'Pay secured', status: 'success' },
+  queued: { label: 'Payout queued', status: 'info' },
+  approved: { label: 'Payout approved', status: 'info' },
+  paying: { label: 'Paying', status: 'info' },
+  paid: { label: 'Paid', status: 'success' },
+  refunded: { label: 'Refunded', status: 'neutral' },
+  held: { label: 'On hold', status: 'danger' },
+}
+
+function ShareBadge({ state, checkedIn, live }: { state: string; checkedIn: boolean; live: boolean }) {
+  if (live) return <Badge status={checkedIn ? 'success' : 'warning'}>{checkedIn ? 'Checked in' : 'Not checked in'}</Badge>
+  const s = SHARE[state] ?? { label: state, status: 'neutral' as const }
+  return <Badge status={s.status}>{s.label}</Badge>
+}
+
+function Timeline({ events }: { events: TimelineEvent[] }) {
+  return (
+    <section>
+      <SectionTitle>Timeline</SectionTitle>
+      <ol className="mt-3 grid gap-3 border-l border-line pl-4">
+        {[...events].reverse().map((e, i) => (
+          <li key={i} className="min-w-0">
+            <p className="text-body">{e.text}</p>
+            <p className="text-caption text-ink-mute">{`${e.actor} · ${new Date(e.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function RateCrew({ result, onDone }: { result: MatchResult; onDone: (v: MatchResult) => void }) {
+  const lines = (result.lines ?? []).filter((l) => l.status === 'signed')
+  const rated = result.timeline?.some((e) => e.kind === 'rated')
+  const [stars, setStars] = React.useState<Record<string, number>>({})
+  const [busy, setBusy] = React.useState(false)
+  if (rated) return <Badge status="success">You rated this crew. Thank you.</Badge>
+  const save = async () => {
+    setBusy(true)
+    try { onDone(await api.post<MatchResult>(`/shoots/${result.id}/ratings`, { ratings: lines.map((l) => ({ lineId: l.id, stars: stars[l.id] ?? 5 })) })) } finally { setBusy(false) }
+  }
+  return (
+    <section>
+      <SectionTitle>Rate your crew</SectionTitle>
+      <Card className="mt-3 divide-y divide-line">
+        {lines.map((l) => (
+          <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <span className="text-body font-semibold">{l.supplier}</span>
+            <div className="flex gap-1" role="radiogroup" aria-label={`Stars for ${l.supplier}`}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} role="radio" aria-checked={(stars[l.id] ?? 5) === n} aria-label={`${n} stars`} onClick={() => setStars({ ...stars, [l.id]: n })}
+                  className={`grid h-target w-target place-items-center rounded-pill text-section ${(stars[l.id] ?? 5) >= n ? 'text-warning' : 'text-line'}`}>★</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Card>
+      <Button className="mt-3" variant="outline" loading={busy} onClick={save}>Save ratings</Button>
+    </section>
+  )
+}
+
+export function CancelShoot() {
+  const nav = useNavigate()
+  const { id } = useParams()
+  const [p, setP] = React.useState<{ hoursBeforeCall: number; lateCancellation: boolean; funded: boolean; refund: number; crewKeeps: number; suppliers: { role: RoleId; amount: number }[] } | null>(null)
+  const [reason, setReason] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  React.useEffect(() => { api.get<typeof p>(`/shoots/${id}/cancel`).then(setP, (e) => setError(errorText(e))) }, [id])
+  if (!p) return <Loading />
+  const go = async () => {
+    setBusy(true); setError(null)
+    try { await api.post(`/shoots/${id}/cancel`, { reason }); nav(`/app/shoots/${id}`, { replace: true }) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Screen
+      onBack={() => nav(-1)}
+      title="Cancel this shoot?"
+      subtitle={!p.funded ? 'Nothing is funded yet, so no money moves. Every supplier is told.' : p.lateCancellation ? `Inside 72 hours of call time (${p.hoursBeforeCall} hours left): each supplier gets half their fee.` : `${p.hoursBeforeCall} hours before call time: the brand gets a full refund.`}
+      footer={{ primary: { label: 'Cancel the shoot', onClick: go, loading: busy, disabled: reason.trim().length < 3 }, note: error ?? 'This cannot be undone.' }}
+    >
+      <div className="grid max-w-prose gap-6">
+        {p.funded && (
+          <Card className="p-4">
+            {p.suppliers.filter((s) => s.amount > 0).map((s) => <DataRow key={s.role} label={`${roleLabel(s.role)} gets`} value={<Money value={rupees(s.amount)} />} />)}
+            {p.crewKeeps > 0 && <DataRow label="Crew keeps its fee" value={<Money value={rupees(p.crewKeeps)} />} />}
+            <DataRow label="Refund to the brand" value={<Money value={rupees(p.refund)} />} total />
+          </Card>
+        )}
+        <Field label="Why are you cancelling?" hint="Suppliers see this"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </div>
+    </Screen>
+  )
+}
+
+export function Rebook() {
+  const nav = useNavigate()
+  const { id } = useParams()
+  const [date, setDate] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const go = async () => {
+    setBusy(true); setError(null)
+    try { const v = await api.post<MatchResult>(`/shoots/${id}/rebook`, { date }); nav(`/app/shoots/${v.id}`, { replace: true }) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Screen onBack={() => nav(-1)} title="Rebook this crew" subtitle="Same brief and the same people. Anyone busy on the new date is swapped for the best free match."
+      footer={{ primary: { label: 'Rebook', onClick: go, loading: busy, disabled: !date }, note: error ?? undefined }}>
+      <Field className="max-w-prose" label="New shoot date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+    </Screen>
+  )
+}
+
+export function Invoice() {
+  const nav = useNavigate()
+  const { id } = useParams()
+  const [inv, setInv] = React.useState<{ number: string; date: string; billTo: string; agency: string; shoot: string; sac: string; platformFee: number; platformGst: number; total: number; note: string } | null>(null)
+  React.useEffect(() => { api.get<typeof inv>(`/shoots/${id}/invoice`).then(setInv) }, [id])
+  if (!inv) return <Loading />
+  return (
+    <Screen onBack={() => nav(-1)} title="Tax invoice" subtitle={`${inv.number} · ${inv.date}`} footer={{ primary: { label: 'Print or save as PDF', onClick: () => window.print() } }}>
+      <Card className="max-w-prose p-4">
+        <DataRow label="From" value="Crew (platform)" />
+        <DataRow label="Bill to" value={inv.billTo} />
+        <DataRow label="Booked by" value={inv.agency} />
+        <DataRow label="Shoot" value={inv.shoot} />
+        <DataRow label={`Platform fee (SAC ${inv.sac})`} value={<Money value={rupees(inv.platformFee)} />} />
+        <DataRow label="GST 18%" value={<Money value={rupees(inv.platformGst)} />} />
+        <DataRow label="Total" value={<Money value={rupees(inv.total)} />} total />
+        <p className="mt-3 text-caption text-ink-mute">{inv.note}</p>
+      </Card>
     </Screen>
   )
 }
@@ -181,7 +356,7 @@ export function Shoots() {
   return (
     <Screen
       label={agency.name}
-      account={<LogoutButton />}
+      account={<><InboxButton /><LogoutButton /></>}
       title="Your shoots"
       subtitle="Every brief, its crew and what the brand pays."
       footer={{ primary: { label: 'New brief', onClick: () => nav('/app/brief') } }}

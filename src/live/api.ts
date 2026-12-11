@@ -28,6 +28,7 @@ export interface Me {
   id: string
   phone: string
   name: string | null
+  staff?: boolean
   orgs: { id: string; kind: 'agency' | 'supplier'; name: string; role: string }[]
 }
 
@@ -52,7 +53,12 @@ export interface ContractLine {
   gst: number
   stage: 'wrap' | 'approval'
   status: 'pending' | 'signed' | 'declined'
+  share?: { state: ShareState; checkedInAt: string | null; trigger: string | null } | null
 }
+
+export type ShareState = 'pending' | 'secured' | 'queued' | 'approved' | 'paying' | 'paid' | 'refunded' | 'held'
+
+export interface Delivery { link: string; count: number | null; changeRounds: number; changeNote: string | null; deliveredAt?: string | null; autoApproveAt?: string | null }
 
 export interface Booking {
   id: string
@@ -69,7 +75,44 @@ export interface Booking {
   status: 'pending' | 'signed' | 'declined'
   agency: string
   paymentScore: string
+  share: { state: ShareState; checkedInAt: string | null; fee: number; gst: number } | null
+  delivery: Delivery | null
 }
+
+export interface TimelineEvent { kind: string; actor: string; text: string; at: string }
+
+export interface BrandView {
+  brand: string
+  idea: string
+  date: string
+  city: string
+  agency: string
+  state: string
+  lines: { role: RoleId; supplier: string; fee: number; gst: number; stage: 'wrap' | 'approval' }[]
+  fees: number
+  gstOnFees: number
+  platformFee: number
+  platformGst: number
+  total: number
+  fundingMode: 'bank' | 'credit' | null
+  received: number
+  refunded: number
+  escrow: { accountNumber: string; ifsc: string; name: string } | null
+  offers: CreditOffer[]
+  delivery: Delivery | null
+}
+
+export interface CreditOffer { id: string; status: 'offered' | 'accepted' | 'declined'; nbfc: string; days: number; annualRate: number; amount: number; interest: number; totalRepayable: number; reason: string | null }
+
+export interface Payout { id: string; brand: string; date: string; state: 'requested' | 'processing' | 'paid' | 'failed'; speed: 'standard' | 'same_day'; gross: number; tds: number; gstTcs: number; speedFee: number; net: number; utr: string | null; failure: string | null; at: string }
+
+export interface SupplierMoney { speed: 'standard' | 'same_day'; paid: number; secured: number; shares: { id: string; brand: string; date: string; state: ShareState; amount: number }[]; payouts: Payout[] }
+
+export interface Inbox { unread: number; items: { id: string; text: string; link: string | null; read: boolean; at: string }[] }
+
+export type ReleaseItem =
+  | { kind: 'share'; id: string; state: 'queued' | 'held'; supplier: string; role: RoleId; brand: string; shootId: string; date: string; trigger: string; fee: number; gst: number; holdReason: string | null; evidence: { checkedIn: boolean; checkedInAt: string | null; deliveryLink: string | null; contractLine: number } }
+  | { kind: 'failed_payout'; id: string; state: 'failed'; supplier: string; brand: string; shootId: string; net: number; failure: string }
 
 export interface SupplierMe {
   id: string
@@ -95,6 +138,12 @@ export interface MatchResult {
   /** Paise over budget; 0 when the crew fits. */
   gap: number
   lines?: ContractLine[]
+  contractTotal?: number | null
+  fundingMode?: 'bank' | 'credit' | null
+  brandLink?: string | null
+  escrow?: { accountNumber: string; ifsc: string; received: number; refunded: number } | null
+  delivery?: Delivery | null
+  timeline?: TimelineEvent[]
   picks: { role: RoleId; supplier: { id: string; name: string; fee: number; rating: number; jobs: number } | null }[]
 }
 

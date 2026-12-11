@@ -1,8 +1,8 @@
 import * as React from 'react'
-import { useNavigate } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Bell, LogOut } from 'lucide-react'
 import { type BadgeStatus, Button } from '@/ui'
-import { api, ApiError, type Me, type RoleId } from './api'
+import { api, ApiError, type Inbox, type Me, type RoleId } from './api'
 
 export const ROLES: { id: RoleId; label: string }[] = [
   { id: 'studio', label: 'Studio' },
@@ -59,5 +59,22 @@ export function LogoutButton() {
     <Button variant="ghost" size="sm" onClick={async () => { await api.post('/auth/logout').catch(() => {}); nav('/app/login', { replace: true }) }}>
       <LogOut className="h-4 w-4" aria-hidden /> Log out
     </Button>
+  )
+}
+
+/** Bell with the unread count; opens the inbox. */
+export function InboxButton() {
+  const [unread, setUnread] = React.useState(0)
+  React.useEffect(() => {
+    const load = () => api.get<Inbox>('/inbox').then((i) => setUnread(i.unread), () => {})
+    load()
+    const t = setInterval(load, 15_000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <Link to="/app/inbox" aria-label={unread ? `Inbox, ${unread} unread` : 'Inbox'} className="relative grid h-target w-target place-items-center rounded-pill hover:bg-raised">
+      <Bell className="h-5 w-5" aria-hidden />
+      {unread > 0 && <span className="absolute right-1.5 top-1.5 grid h-5 min-w-5 place-items-center rounded-pill bg-danger px-1 text-caption font-semibold text-paper">{unread}</span>}
+    </Link>
   )
 }

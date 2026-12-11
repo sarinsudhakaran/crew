@@ -19,22 +19,23 @@ describe('Riya\'s shoots', () => {
     const { app, cookie } = await asRiya()
     const list = (await app.inject({ url: '/api/shoots', headers: { cookie } })).json()
     expect(list.map((s: any) => [s.brand, s.date, s.state])).toEqual([
+      ['Saanjh Ethnic', '2026-11-20', 'completed'],
       ['Lumen Skin', '2026-12-17', 'contract_sent'],
-      ['Kora Jewellery', '2027-01-08', 'matched'],
+      ['Kora Jewellery', '2027-01-08', 'funded'],
       ['Nimbu Sodas', '2027-01-22', 'draft'],
     ])
-    expect(list[0].total).toBeGreaterThan(0)
-    expect(list[2].total).toBe(0)
+    expect(list[1].total).toBeGreaterThan(0)
+    expect(list[3].total).toBe(0)
   })
 
   it('opens one shoot with its crew, and seeding again adds nothing', async () => {
     const { app, db, cookie } = await asRiya()
     await seedDemo(db)
     const list = (await app.inject({ url: '/api/shoots', headers: { cookie } })).json()
-    expect(list).toHaveLength(3)
+    expect(list).toHaveLength(4)
 
-    const kora = (await app.inject({ url: `/api/shoots/${list[1].id}`, headers: { cookie } })).json()
-    expect(kora).toMatchObject({ brand: 'Kora Jewellery', state: 'matched', gap: 0 })
+    const kora = (await app.inject({ url: `/api/shoots/${list[2].id}`, headers: { cookie } })).json()
+    expect(kora).toMatchObject({ brand: 'Kora Jewellery', state: 'funded', gap: 0 })
     expect(kora.picks.map((p: any) => [p.role, Boolean(p.supplier)])).toEqual([
       ['studio', true], ['photo', true], ['mua', true], ['gear', true], ['assist', false],
     ])
