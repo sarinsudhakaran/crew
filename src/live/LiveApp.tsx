@@ -337,12 +337,12 @@ function Shoots() {
       {!list ? <Loading /> : list.length === 0 ? (
         <EmptyState icon={ClipboardList} title="No shoots yet" body="Start a brief and Crew matches a crew that fits the budget." />
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid grid-cols-1 gap-3">
           {list.map((s) => {
             const st = stateOf(s.state)
             return (
-              <li key={s.id}>
-                <Link to={`/app/shoots/${s.id}`} className="flex items-center gap-4 rounded-lg border border-line bg-surface p-4 transition duration-fast hover:bg-raised">
+              <li key={s.id} className="min-w-0">
+                <Link to={`/app/shoots/${s.id}`} className="flex w-full min-w-0 items-center gap-4 rounded-lg border border-line bg-surface p-4 transition duration-fast hover:bg-raised">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-section font-semibold">{s.brand}</span>
