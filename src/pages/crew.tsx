@@ -209,10 +209,11 @@ export function ShootDay() {
   const later = useTimers()
   const sh = useShare()
   const c = s.crew
-  const checkIn = () => {
-    setCrew({ checkedIn: true })
+  const checkIn = () => setCrew({ checkedIn: true })
+  React.useEffect(() => {
+    if (!c.checkedIn || c.extra) return
     later(() => setCrew({ extra: true }), 1600)
-  }
+  }, [c.checkedIn, c.extra]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Screen {...K} backTo="/k/booked" title="Shoot day" subtitle="Lightbox Studios, Andheri West · 17 Dec"
       footer={{ primary: { label: 'Wrap and upload images', icon: Upload, disabled: !c.checkedIn, onClick: () => nav('/k/submit') } }}>
@@ -260,7 +261,11 @@ export function Submit() {
   const nav = useNavigate()
   const { s, setCrew } = useDemo()
   const later = useTimers()
-  const send = () => { setCrew({ waiting: true }); later(() => { setCrew({ waiting: false }); nav('/k/paid') }, 2200) }
+  const send = () => setCrew({ waiting: true })
+  React.useEffect(() => {
+    if (!s.crew.waiting) return
+    later(() => { setCrew({ waiting: false }); nav('/k/paid') }, 2200)
+  }, [s.crew.waiting]) // eslint-disable-line react-hooks/exhaustive-deps
   const n = s.crew.extra ? 25 : 20
   return (
     <Screen {...K} backTo="/k/shoot" title="Deliver your images" subtitle={`${n} retouched images for ${s.brief.brand}.`}

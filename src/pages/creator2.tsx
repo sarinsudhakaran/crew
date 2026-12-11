@@ -222,27 +222,36 @@ export function Pay() {
 const STAGE_ROLES = (r: RoleId) => ROLES[r].stage === 'shoot'
 export function Project() {
   const nav = useNavigate()
-  const { s, update, setShoot, team, money, paidOut, held, allPaid } = useDemo()
+  const { s, update, setShoot, team, money, paidOut, held, allPaid, frozen } = useDemo()
   const later = useTimers()
   const b = s.brief
   const st = s.shoot
   const allIn = team.every((m) => st.checkins[m.role])
   const extraTotal = team.reduce((a, m) => a + (EXTRA_LOOK[m.role] ?? 0), 0)
 
-  const startDay = () => {
-    setShoot({ stage: 'live' })
-    team.forEach((m, i) => later(() => {
-      update((x) => ({ shoot: { ...x.shoot, checkins: { ...x.shoot.checkins, [m.role]: `07:${String(38 + i * 4).padStart(2, '0')}` } }, status: { ...x.status, [m.role]: 'in' } }))
-    }, 650 * (i + 1)))
-    later(() => update((x) => (x.shoot.change === 'none' ? { shoot: { ...x.shoot, change: 'pending' } } : {})), 650 * team.length + 900)
-  }
-  const wrap = () => {
-    update((x) => ({
-      shoot: { ...x.shoot, stage: 'wrapped' },
-      status: { ...x.status, ...Object.fromEntries(team.filter((m) => STAGE_ROLES(m.role)).map((m) => [m.role, 'paid'])) },
-    }))
-    later(() => setShoot({ stage: 'delivered' }), 1800)
-  }
+  const startDay = () => setShoot({ stage: 'live' })
+  const wrap = () => update((x) => ({
+    shoot: { ...x.shoot, stage: 'wrapped' },
+    status: { ...x.status, ...Object.fromEntries(team.filter((m) => STAGE_ROLES(m.role)).map((m) => [m.role, 'paid'])) },
+  }))
+  // Each automatic step is driven by the current state, so it resumes after leaving the screen or reloading.
+  const nextIn = team.find((m) => !st.checkins[m.role])
+  React.useEffect(() => {
+    if (frozen) return
+    let id: number | undefined
+    if (st.stage === 'live' && nextIn) {
+      const i = team.indexOf(nextIn)
+      id = window.setTimeout(() => update((x) => ({
+        shoot: { ...x.shoot, checkins: { ...x.shoot.checkins, [nextIn.role]: `07:${String(38 + i * 4).padStart(2, '0')}` } },
+        status: { ...x.status, [nextIn.role]: 'in' },
+      })), 650)
+    } else if (st.stage === 'live' && st.change === 'none') {
+      id = window.setTimeout(() => update((x) => (x.shoot.change === 'none' ? { shoot: { ...x.shoot, change: 'pending' } } : {})), 900)
+    } else if (st.stage === 'wrapped') {
+      id = window.setTimeout(() => setShoot({ stage: 'delivered' }), 1800)
+    }
+    return () => window.clearTimeout(id)
+  }, [frozen, st.stage, st.change, nextIn?.role]) // eslint-disable-line react-hooks/exhaustive-deps
   const approveChange = () => update((x) => ({ shoot: { ...x.shoot, change: 'approved' }, brief: { ...x.brief, looks: String(+x.brief.looks + 1), images: String(+x.brief.images + 5) } }))
   const autoApprove = () => update((x) => ({ shoot: { ...x.shoot, stage: 'approved', approvedBy: 'auto' }, status: { ...x.status, photo: 'paid' } }))
 

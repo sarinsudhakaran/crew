@@ -1,8 +1,8 @@
 import * as React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ShieldCheck, Lock, CircleCheck, Timer, PenLine, ArrowLeft, Image as ImageIcon, BadgeCheck } from 'lucide-react'
-import { Screen } from '@/components/Screen'
-import { Card, Badge, Checkbox, Label, Select, Avatar, Row, Input } from '@/components/ui'
+import { ShieldCheck, Lock, CircleCheck, Timer, PenLine, ArrowLeft, Image as ImageIcon, BadgeCheck, Eye, Hourglass, FileText } from 'lucide-react'
+import { Screen, EmptyState } from '@/components/Screen'
+import { Card, Badge, Button, Checkbox, Label, Select, Avatar, Row, Input } from '@/components/ui'
 import { useDemo, useTimers } from '@/state/DemoContext'
 import { ROLES, PEOPLE } from '@/data/mock'
 import { TaxTable } from '@/pages/creator2'
@@ -10,31 +10,60 @@ import { inr, cn } from '@/lib/utils'
 
 const B = { label: 'Brand view', avatar: 'LS' }
 
+/* Tells the viewer whose screen this is and gives a way back to Riya on any device */
+function BrandBanner({ back, label }: { back: string; label: string }) {
+  const nav = useNavigate()
+  return (
+    <div className="mb-4 flex items-center gap-3 rounded-[20px] border border-rose/30 bg-rose/10 px-4 py-2.5">
+      <Eye className="h-4 w-4 shrink-0 text-rose" aria-hidden />
+      <p className="flex-1 text-[13px]">You’re seeing what <b>Lumen Skin</b> sees.</p>
+      <button onClick={() => nav(back)} className="min-h-[44px] shrink-0 text-[13px] font-semibold underline underline-offset-4">{label}</button>
+    </div>
+  )
+}
+
 /* Brand 1. Fund the advance */
 export function BrandFund() {
   const nav = useNavigate()
-  const { s, update, setCrew, team, money } = useDemo()
+  const { s, update, setCrew, team, money, allSigned } = useDemo()
   const later = useTimers()
   const [agree, setAgree] = React.useState(s.funded)
   const [method, setMethod] = React.useState('net')
-  const b = s.brief
-  const pay = () => {
-    update(() => ({ paying: true }))
+  const pay = () => update(() => ({ paying: true }))
+  React.useEffect(() => {
+    if (!s.paying) return
     later(() => {
       update((x) => ({ paying: false, funded: true, status: Object.fromEntries(team.map((m) => [m.role, 'booked'])) as typeof x.status }))
       setCrew({ funded: true })
     }, 1200)
+  }, [s.paying]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!s.funded && !allSigned) {
+    const signed = team.filter((m) => s.offers[m.role] === 'signed').length
+    return (
+      <Screen {...B} backTo="/c" title="Nothing to fund yet" subtitle={s.shootLive ? `${signed} of ${team.length} suppliers have signed Riya’s contract.` : 'Riya hasn’t sent a contract yet.'}
+        footer={{ primary: s.shootLive
+          ? { label: 'See Riya’s contract', icon: FileText, onClick: () => nav('/c/offers') }
+          : { label: 'Start as Riya', onClick: () => nav('/c/brief') } }}>
+        <BrandBanner back={s.shootLive ? '/c/offers' : '/c'} label="Back to Riya" />
+        <EmptyState icon={Hourglass} title="The payment link arrives once everyone signs" text="Lumen Skin funds the advance after Riya and every supplier have signed one contract." />
+      </Screen>
+    )
   }
+  const b = s.brief
   return (
     <Screen
-      {...B} title={s.funded ? 'Shoot funded' : 'Fund your shoot'}
+      {...B} backTo="/c/pay" title={s.funded ? 'Shoot funded' : 'Fund your shoot'}
       subtitle={s.funded ? `${inr(money.brand)} is held in escrow.` : `Sent by ${PEOPLE.buyer.name}, ${PEOPLE.buyer.agency}`}
       footer={{
         primary: s.funded
           ? { label: 'Back to Riya’s view', icon: ArrowLeft, onClick: () => nav('/c/pay') }
           : { label: `Pay ${inr(money.brand)} into escrow`, icon: Lock, loading: s.paying, disabled: !agree, onClick: pay },
+        extra: s.funded ? undefined : (
+          <Checkbox id="bagree" className="mb-2 text-[13px]" checked={agree} onChange={setAgree} label="I agree to the contract, including auto-approval 3 days after delivery" />
+        ),
       }}
     >
+      <BrandBanner back="/c/pay" label="Back to Riya" />
       <div className="grid gap-4 @2xl:grid-cols-2 @2xl:items-start">
         <div className="space-y-3">
           {s.funded && (
@@ -82,7 +111,6 @@ export function BrandFund() {
                   <option value="card">Corporate card</option>
                 </Select>
               </div>
-              <Checkbox id="bagree" checked={agree} onChange={setAgree} label="I agree to the contract, including auto-approval 3 days after delivery" />
             </>
           )}
         </div>
@@ -105,19 +133,20 @@ export function BrandReview() {
   const approve = () => update((x) => ({ shoot: { ...x.shoot, stage: 'approved', approvedBy: 'brand' }, status: { ...x.status, photo: 'paid' } }))
   return (
     <Screen
-      {...B} title={approved ? 'Images approved' : 'Review the images'}
+      {...B} backTo="/c/project" title={approved ? 'Images approved' : 'Review the images'}
       subtitle={ready ? `${b.images} images from ${p?.creative.name ?? 'the photographer'} · ${b.idea}` : 'The images will appear here after the shoot.'}
       footer={{
-        secondary: approved ? undefined : changes
+        secondary: approved || !ready ? undefined : changes
           ? { label: 'Cancel', onClick: () => setChanges(false) }
           : { label: 'Request changes', onClick: () => setChanges(true), disabled: !ready },
-        primary: approved
-          ? { label: 'Back to Riya’s view', icon: ArrowLeft, onClick: () => nav('/c/project') }
+        primary: approved || !ready
+          ? { label: ready ? 'Back to Riya’s view' : s.funded ? 'Go to the shoot' : 'Back to Riya', icon: ArrowLeft, onClick: () => nav(s.funded ? '/c/project' : '/c') }
           : changes
             ? { label: 'Send to the photographer', icon: PenLine, disabled: !note.trim(), onClick: () => { setSent(true); setChanges(false) } }
             : { label: 'Approve all images', icon: CircleCheck, disabled: !ready, onClick: approve },
       }}
     >
+      <BrandBanner back={s.funded ? '/c/project' : '/c'} label="Back to Riya" />
       {ready && !approved && (
         <div className="mb-4 flex items-center gap-3 rounded-[20px] bg-surface p-3.5 text-[13px]">
           <Timer className="h-5 w-5 shrink-0 text-[#E2C29E]" aria-hidden />
@@ -145,7 +174,7 @@ export function BrandReview() {
           </div>
         ))}
       </div>
-      {!ready && <Badge tone="grey" className="mt-3">Waiting for the shoot</Badge>}
+      {!ready && <p className="mt-3 text-[13px] text-ink-mute">{s.funded ? 'The images appear here once the shoot wraps and the photographer delivers.' : 'Nothing to review yet. The shoot hasn’t been funded.'}</p>}
     </Screen>
   )
 }
