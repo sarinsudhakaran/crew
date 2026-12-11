@@ -29,8 +29,8 @@ export async function testApp() {
 
   /** Logs a phone in and returns the cookie header to send on later requests. */
   async function login(phone = '+919820000001') {
-    await app.inject({ method: 'POST', url: '/auth/otp/start', payload: { phone } })
-    const res = await app.inject({ method: 'POST', url: '/auth/otp/verify', payload: { phone, code: rec.lastCode(phone) } })
+    await app.inject({ method: 'POST', url: '/api/auth/otp/start', payload: { phone } })
+    const res = await app.inject({ method: 'POST', url: '/api/auth/otp/verify', payload: { phone, code: rec.lastCode(phone) } })
     const cookie = res.cookies.find((c) => c.name === 'crew_session')
     return { cookie: `crew_session=${cookie?.value}` }
   }

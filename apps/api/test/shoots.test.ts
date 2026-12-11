@@ -8,7 +8,7 @@ const rupees = (n: number) => n * 100
 async function agencyOwner(app: Awaited<ReturnType<typeof testApp>>) {
   const { cookie } = await app.login()
   const res = await app.inject({
-    method: 'POST', url: '/agencies', headers: { cookie },
+    method: 'POST', url: '/api/agencies', headers: { cookie },
     payload: { name: 'Frame & Co.', city: 'Mumbai', workEmail: 'riya@frameandco.in', typicalBudget: rupees(150000) },
   })
   return { cookie, agencyId: res.json().id as string }
@@ -34,11 +34,11 @@ describe('brief to matched crew', () => {
     await addSupplier(app.db, { name: 'Two assistants', role: 'assist', fee: rupees(8000) })
     const { cookie, agencyId } = await agencyOwner(app)
 
-    const created = await app.inject({ method: 'POST', url: '/shoots', headers: { cookie }, payload: { agencyId, ...BRIEF } })
+    const created = await app.inject({ method: 'POST', url: '/api/shoots', headers: { cookie }, payload: { agencyId, ...BRIEF } })
     expect(created.statusCode).toBe(201)
     expect(created.json()).toMatchObject({ state: 'draft' })
 
-    const matched = await app.inject({ method: 'POST', url: `/shoots/${created.json().id}/match`, headers: { cookie } })
+    const matched = await app.inject({ method: 'POST', url: `/api/shoots/${created.json().id}/match`, headers: { cookie } })
     expect(matched.statusCode).toBe(200)
     const body = matched.json()
     expect(body.state).toBe('matched')
@@ -58,8 +58,8 @@ describe('brief to matched crew', () => {
     await addSupplier(app.db, { name: 'Busy Studio', role: 'studio', fee: rupees(20000), rating: 5, jobs: 60, busyDates: ['2026-12-17'] })
     await addSupplier(app.db, { name: 'Free Studio', role: 'studio', fee: rupees(28000) })
     const { cookie, agencyId } = await agencyOwner(app)
-    const created = await app.inject({ method: 'POST', url: '/shoots', headers: { cookie }, payload: { agencyId, ...BRIEF, roles: [{ role: 'studio' }] } })
-    const matched = await app.inject({ method: 'POST', url: `/shoots/${created.json().id}/match`, headers: { cookie } })
+    const created = await app.inject({ method: 'POST', url: '/api/shoots', headers: { cookie }, payload: { agencyId, ...BRIEF, roles: [{ role: 'studio' }] } })
+    const matched = await app.inject({ method: 'POST', url: `/api/shoots/${created.json().id}/match`, headers: { cookie } })
     expect(matched.json().picks[0].supplier.name).toBe('Free Studio')
   })
 
@@ -67,7 +67,7 @@ describe('brief to matched crew', () => {
     const app = await testApp()
     const { agencyId } = await agencyOwner(app)
     const stranger = await app.login('+919820000002')
-    const res = await app.inject({ method: 'POST', url: '/shoots', headers: stranger, payload: { agencyId, ...BRIEF } })
+    const res = await app.inject({ method: 'POST', url: '/api/shoots', headers: stranger, payload: { agencyId, ...BRIEF } })
     expect(res.statusCode).toBe(403)
   })
 })

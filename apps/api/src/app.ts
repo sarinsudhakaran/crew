@@ -1,4 +1,5 @@
 import cookie from '@fastify/cookie'
+import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
 import { ZodError } from 'zod'
 import type { OtpSender } from './adapters/otp'
@@ -13,9 +14,11 @@ export interface AppOptions {
   cookieSecret: string
   /** Demo only: every OTP is this code. Never set in production. */
   fixedOtp?: string
+  /** Folder with the built web app. When set, the API serves it on the same origin. */
+  webDist?: string
 }
 
-export async function buildApp({ db, otp, cookieSecret, fixedOtp }: AppOptions) {
+export async function buildApp({ db, otp, cookieSecret, fixedOtp, webDist }: AppOptions) {
   const app = Fastify({ logger: false })
   await app.register(cookie, { secret: cookieSecret })
 
@@ -25,13 +28,25 @@ export async function buildApp({ db, otp, cookieSecret, fixedOtp }: AppOptions) 
     return reply.code(500).send({ error: 'Something went wrong. Try again.' })
   })
 
-  app.get('/health', async (_req, reply) => {
-    const up = await dbUp(db)
-    return reply.code(up ? 200 : 503).send({ ok: up, db: up ? 'up' : 'down' })
-  })
+  await app.register(
+    async (api) => {
+      api.get('/health', async (_req, reply) => {
+        const up = await dbUp(db)
+        return reply.code(up ? 200 : 503).send({ ok: up, db: up ? 'up' : 'down' })
+      })
+      authRoutes(api, { db, otp, fixedOtp })
+      agencyRoutes(api, { db })
+      shootRoutes(api, { db })
+    },
+    { prefix: '/api' },
+  )
 
-  authRoutes(app, { db, otp, fixedOtp })
-  agencyRoutes(app, { db })
-  shootRoutes(app, { db })
+  if (webDist) await app.register(fastifyStatic, { root: webDist, wildcard: false })
+
+  app.setNotFoundHandler((req, reply) => {
+    // App routes such as /app/brief are client-side; send the web app and let it route.
+    if (webDist && req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html')
+    return reply.code(404).send({ error: 'Not found' })
+  })
   return app
 }

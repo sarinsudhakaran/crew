@@ -54,7 +54,7 @@ function Landing() {
           <button onClick={resetDemo} className="flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold"><RotateCcw className="h-4 w-4" aria-hidden /> Reset demo</button>
           <a href="/screens" className="flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold"><LayoutGrid className="h-4 w-4" aria-hidden /> All screens</a>
         </div>
-        <p className="pt-4 text-center text-[12px] text-ink-faint">Sample data · No real payments</p>
+        <p className="pt-4 text-center text-[12px] text-ink-faint">Sample data · No real payments · <a href="/app" className="font-semibold text-ink underline underline-offset-4">Try the live app</a></p>
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { logOtp } from './adapters/otp'
 import { buildApp } from './app'
 import { createDb } from './db'
@@ -15,6 +16,8 @@ if (cookieSecret.length < 32) {
 const db = await createDb({ url: env.DATABASE_URL ?? new URL('../.data/pglite', import.meta.url).pathname })
 if (env.SEED_DEMO === '1') console.log('[seed]', await seedDemo(db))
 
-const app = await buildApp({ db, otp: logOtp, cookieSecret, fixedOtp: env.OTP_FIXED_CODE })
+// The repo-root web build, when it exists, is served on the same origin as the API.
+const webDist = env.WEB_DIST ?? new URL('../../../dist', import.meta.url).pathname
+const app = await buildApp({ db, otp: logOtp, cookieSecret, fixedOtp: env.OTP_FIXED_CODE, webDist: existsSync(webDist) ? webDist : undefined })
 await app.listen({ host: '0.0.0.0', port: Number(env.PORT ?? 4000) })
 console.log(`[api] listening on ${env.PORT ?? 4000}`)
