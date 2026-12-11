@@ -11,7 +11,17 @@ type Call = { method: string; path: string; body?: any }
 /** A tiny stand-in for the Crew API at the network boundary. */
 function fakeApi() {
   const calls: Call[] = []
-  const state = { loggedIn: false, orgs: [] as any[], demo: false }
+  const MATCHED = {
+    id: 's1', brand: 'Lumen Skin', idea: 'Skincare lookbook', date: '2026-12-17', budget: 15000000, state: 'matched', total: 13904400, gap: 0,
+    picks: [
+      { role: 'studio', supplier: { id: 'x1', name: 'Bandra Light Studio', fee: 2800000, rating: 4.8, jobs: 64 } },
+      { role: 'photo', supplier: { id: 'x2', name: 'Sameer Rao', fee: 4800000, rating: 4.9, jobs: 72 } },
+    ],
+  }
+  const state = {
+    loggedIn: false, orgs: [] as any[], demo: false, shoots: [] as any[], s1: null as any,
+    s3: { id: 's3', brand: 'Nimbu Sodas', idea: 'Summer reels', date: '2027-01-22', budget: 12000000, state: 'draft', total: 0, gap: 0, picks: [{ role: 'studio', supplier: null }] } as any,
+  }
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -24,17 +34,15 @@ function fakeApi() {
     if (path === '/auth/otp/start') return json(200, { sent: true })
     if (path === '/auth/otp/verify') { state.loggedIn = true; return json(200, { user: { id: 'u1' } }) }
     if (path === '/agencies') { state.orgs = [{ id: 'a1', kind: 'agency', name: body.name, role: 'owner' }]; return json(201, { id: 'a1', name: body.name, city: 'Mumbai', role: 'owner' }) }
+    if (path === '/shoots' && method === 'GET') return json(200, state.shoots)
     if (path === '/shoots') return json(201, { id: 's1', state: 'draft' })
-    if (path === '/shoots/s1/match') return json(200, {
-      id: 's1', state: 'matched', total: 13904400, gap: 0,
-      picks: [
-        { role: 'studio', supplier: { id: 'x1', name: 'Bandra Light Studio', fee: 2800000, rating: 4.8, jobs: 64 } },
-        { role: 'photo', supplier: { id: 'x2', name: 'Sameer Rao', fee: 4800000, rating: 4.9, jobs: 72 } },
-      ],
-    })
+    if (path === '/shoots/s1/match') { state.s1 = MATCHED; return json(200, MATCHED) }
+    if (path === '/shoots/s1') return json(200, state.s1)
+    if (path === '/shoots/s3/match') { state.s3 = { ...state.s3, state: 'matched', total: 9000000, picks: [{ role: 'studio', supplier: { id: 'x9', name: 'Powai White Box', fee: 2000000, rating: 4.3, jobs: 9 } }] }; return json(200, state.s3) }
+    if (path === '/shoots/s3') return json(200, state.s3)
     return json(404, { error: 'Not found' })
   })
-  return { calls, state, fetchMock }
+  return { calls, state, fetchMock, MATCHED }
 }
 
 let api: ReturnType<typeof fakeApi>
@@ -74,13 +82,31 @@ describe('live app', () => {
     expect(brief.roles.map((r: { role: string }) => r.role)).toEqual(['studio', 'photo', 'mua', 'gear', 'assist'])
   })
 
-  it('logs in with one tap as a demo account and lands on a new brief', async () => {
+  it('logs in with one tap as a demo account and lands on their shoots', async () => {
     api.state.demo = true
     api.state.orgs = [{ id: 'a1', kind: 'agency', name: 'Frame & Co.', role: 'owner' }]
     at('/app/login')
     fireEvent.click(await screen.findByRole('button', { name: /riya kapoor/i }))
-    expect(await screen.findByRole('heading', { name: /new brief/i })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: /your shoots/i })).toBeTruthy()
     expect(api.calls.find((c) => c.path === '/auth/otp/verify')?.body).toEqual({ phone: '+919820000001', code: '123456' })
+  })
+
+  it('shows the agency\'s shoots, opens one, and finds a crew for a draft', async () => {
+    api.state.loggedIn = true
+    api.state.orgs = [{ id: 'a1', kind: 'agency', name: 'Frame & Co.', role: 'owner' }]
+    api.state.shoots = [
+      { id: 's1', brand: 'Lumen Skin', idea: 'Skincare lookbook', date: '2026-12-17', state: 'matched', total: 13904400, budget: 15000000, crew: 5 },
+      { id: 's3', brand: 'Nimbu Sodas', idea: 'Summer reels', date: '2027-01-22', state: 'draft', total: 0, budget: 12000000, crew: 0 },
+    ]
+    api.state.s1 = api.MATCHED
+    at('/app')
+    expect(await screen.findByRole('heading', { name: /your shoots/i })).toBeTruthy()
+    expect(screen.getByText('Crew matched')).toBeTruthy()
+    expect(screen.getByText('Draft')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('link', { name: /nimbu sodas/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /find my crew/i }))
+    expect(await screen.findByText('Powai White Box')).toBeTruthy()
   })
 
   it('logs out back to the login screen', async () => {

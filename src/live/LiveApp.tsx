@@ -1,8 +1,8 @@
 import * as React from 'react'
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
-import { Camera, LogOut, Phone, SearchX, UserRound } from 'lucide-react'
-import { Avatar, Badge, Button, Card, Checkbox, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, Stars } from '@/ui'
-import { api, ApiError, toIndianMobile, type MatchResult, type Me, type RoleId } from './api'
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { Camera, ChevronRight, ClipboardList, LogOut, Phone, SearchX, UserRound } from 'lucide-react'
+import { Avatar, Badge, type BadgeStatus, Button, Card, Checkbox, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, Stars } from '@/ui'
+import { api, ApiError, toIndianMobile, type MatchResult, type Me, type RoleId, type ShootSummary } from './api'
 
 const ROLES: { id: RoleId; label: string }[] = [
   { id: 'studio', label: 'Studio' },
@@ -13,6 +13,22 @@ const ROLES: { id: RoleId; label: string }[] = [
 ]
 const roleLabel = (id: RoleId) => ROLES.find((r) => r.id === id)?.label ?? id
 const rupees = (paise: number) => Math.round(paise / 100)
+const STATES: Record<string, { label: string; status: BadgeStatus }> = {
+  draft: { label: 'Draft', status: 'neutral' },
+  matched: { label: 'Crew matched', status: 'info' },
+  contract_sent: { label: 'Contract sent', status: 'warning' },
+  signed: { label: 'Signed', status: 'info' },
+  funding_requested: { label: 'Waiting for funds', status: 'warning' },
+  funded: { label: 'Funded', status: 'success' },
+  live: { label: 'Shoot day', status: 'strong' },
+  wrapped: { label: 'Wrapped', status: 'info' },
+  delivered: { label: 'Images sent', status: 'info' },
+  approved: { label: 'Approved', status: 'success' },
+  completed: { label: 'Completed', status: 'success' },
+  cancelled: { label: 'Cancelled', status: 'danger' },
+}
+const stateOf = (s: string) => STATES[s] ?? { label: s, status: 'neutral' as const }
+const dayLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
 /** Loads the logged-in person; null while loading, 'out' when not logged in. */
@@ -40,7 +56,7 @@ function Gate() {
   const me = useMe()
   if (!me) return <Loading />
   if (me === 'out') return <Navigate to="/app/login" replace />
-  return <Navigate to={agencyOf(me) ? '/app/brief' : '/app/agency'} replace />
+  return <Navigate to={agencyOf(me) ? '/app/shoots' : '/app/agency'} replace />
 }
 
 interface Demo { code: string; accounts: { phone: string | null; name: string; role: string }[] }
@@ -156,13 +172,13 @@ function AgencySetup() {
   const [error, setError] = React.useState<string | null>(null)
   if (!me) return <Loading />
   if (me === 'out') return <Navigate to="/app/login" replace />
-  if (agencyOf(me)) return <Navigate to="/app/brief" replace />
+  if (agencyOf(me)) return <Navigate to="/app/shoots" replace />
 
   const save = async () => {
     setBusy(true); setError(null)
     try {
       await api.post('/agencies', { name, city: 'Mumbai', workEmail: email, typicalBudget: Number(budget) * 100 })
-      nav('/app/brief', { replace: true })
+      nav('/app/shoots', { replace: true })
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
@@ -185,6 +201,7 @@ function AgencySetup() {
 }
 
 function NewBrief() {
+  const nav = useNavigate()
   const me = useMe()
   const [brand, setBrand] = React.useState('')
   const [idea, setIdea] = React.useState('')
@@ -193,12 +210,10 @@ function NewBrief() {
   const [need, setNeed] = React.useState<Record<RoleId, boolean>>({ studio: true, photo: true, mua: true, gear: true, assist: true })
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
-  const [result, setResult] = React.useState<MatchResult | null>(null)
   if (!me) return <Loading />
   if (me === 'out') return <Navigate to="/app/login" replace />
   const agency = agencyOf(me)
   if (!agency) return <Navigate to="/app/agency" replace />
-  if (result) return <Crew result={result} budget={Number(budget) * 100} brand={brand} onEdit={() => setResult(null)} />
 
   const ready = brand && idea && date && Number(budget) > 0 && Object.values(need).some(Boolean)
   const find = async () => {
@@ -208,13 +223,14 @@ function NewBrief() {
         agencyId: agency.id, brand, idea, date, city: 'Mumbai', budget: Number(budget) * 100,
         roles: ROLES.map((r) => ({ role: r.id, have: !need[r.id] })),
       })
-      setResult(await api.post<MatchResult>(`/shoots/${shoot.id}/match`))
+      await api.post<MatchResult>(`/shoots/${shoot.id}/match`)
+      nav(`/app/shoots/${shoot.id}`, { replace: true })
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
   return (
     <Screen
-      label={agency.name}
+      onBack={() => nav('/app/shoots')}
       account={<LogoutButton />}
       title="New brief"
       subtitle="Tell us the shoot. We match a crew that is free on the date and fits the budget."
@@ -241,13 +257,15 @@ function NewBrief() {
   )
 }
 
-function Crew({ result, budget, brand, onEdit }: { result: MatchResult; budget: number; brand: string; onEdit: () => void }) {
+function Crew({ result, onBack }: { result: MatchResult; onBack: () => void }) {
   const picked = result.picks.filter((p) => p.supplier)
+  const budget = result.budget
   return (
     <Screen
-      title="Your crew"
-      subtitle={`For ${brand}. Everyone below is verified and free on your date.`}
-      onBack={onEdit}
+      label={stateOf(result.state).label}
+      title={result.brand}
+      subtitle={`${result.idea} · ${dayLabel(result.date)}. Everyone below is verified and free on the date.`}
+      onBack={onBack}
       footer={{
         total: { label: 'Brand pays', amount: <Money value={rupees(result.total)} size="amount" /> },
         primary: { label: 'Send contract', onClick: () => {}, disabled: true },
@@ -298,6 +316,89 @@ function Crew({ result, budget, brand, onEdit }: { result: MatchResult; budget: 
   )
 }
 
+function Shoots() {
+  const nav = useNavigate()
+  const me = useMe()
+  const [list, setList] = React.useState<ShootSummary[] | null>(null)
+  React.useEffect(() => { api.get<ShootSummary[]>('/shoots').then(setList, () => setList([])) }, [])
+  if (!me) return <Loading />
+  if (me === 'out') return <Navigate to="/app/login" replace />
+  const agency = agencyOf(me)
+  if (!agency) return <Navigate to="/app/agency" replace />
+
+  return (
+    <Screen
+      label={agency.name}
+      account={<LogoutButton />}
+      title="Your shoots"
+      subtitle="Every brief, its crew and what the brand pays."
+      footer={{ primary: { label: 'New brief', onClick: () => nav('/app/brief') } }}
+    >
+      {!list ? <Loading /> : list.length === 0 ? (
+        <EmptyState icon={ClipboardList} title="No shoots yet" body="Start a brief and Crew matches a crew that fits the budget." />
+      ) : (
+        <ul className="grid gap-3">
+          {list.map((s) => {
+            const st = stateOf(s.state)
+            return (
+              <li key={s.id}>
+                <Link to={`/app/shoots/${s.id}`} className="flex items-center gap-4 rounded-lg border border-line bg-surface p-4 transition duration-fast hover:bg-raised">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-section font-semibold">{s.brand}</span>
+                      <Badge status={st.status}>{st.label}</Badge>
+                    </div>
+                    <p className="mt-1 truncate text-body text-ink-mute">{s.idea}</p>
+                    <p className="mt-1 text-caption text-ink-mute">{dayLabel(s.date)}{s.crew ? ` · ${s.crew} in crew` : ''}</p>
+                  </div>
+                  <div className="text-right">
+                    {s.total ? <Money value={rupees(s.total)} note="brand pays" /> : <span className="text-caption text-ink-mute">No crew yet</span>}
+                  </div>
+                  <ChevronRight className="h-5 w-5 shrink-0 text-ink-mute" aria-hidden />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Screen>
+  )
+}
+
+function ShootDetail() {
+  const nav = useNavigate()
+  const { id } = useParams()
+  const [view, setView] = React.useState<MatchResult | 'missing' | null>(null)
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    api.get<MatchResult>(`/shoots/${id}`).then(setView, (e) => (e instanceof ApiError && e.status === 401 ? nav('/app/login', { replace: true }) : setView('missing')))
+  }, [id, nav])
+  const back = () => nav('/app/shoots')
+  if (!view) return <Loading />
+  if (view === 'missing') return <Screen title="Shoot not found" onBack={back}><EmptyState icon={SearchX} title="This shoot is not in your agency" /></Screen>
+  if (view.state !== 'draft') return <Crew result={view} onBack={back} />
+
+  const find = async () => {
+    setBusy(true); setError(null)
+    try { setView(await api.post<MatchResult>(`/shoots/${view.id}/match`)) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Screen
+      label="Draft"
+      title={view.brand}
+      subtitle={`${view.idea} · ${dayLabel(view.date)}`}
+      onBack={back}
+      footer={{ primary: { label: 'Find my crew', onClick: find, loading: busy }, note: error ?? undefined }}
+    >
+      <Card className="max-w-prose p-4">
+        <DataRow label="Budget" value={<Money value={rupees(view.budget)} />} />
+        <DataRow label="Roles" value={view.picks.map((p) => roleLabel(p.role)).join(', ')} />
+      </Card>
+    </Screen>
+  )
+}
+
 export function LiveRoutes() {
   return (
     <Routes>
@@ -305,6 +406,8 @@ export function LiveRoutes() {
       <Route path="/app/login" element={<Login />} />
       <Route path="/app/agency" element={<AgencySetup />} />
       <Route path="/app/brief" element={<NewBrief />} />
+      <Route path="/app/shoots" element={<Shoots />} />
+      <Route path="/app/shoots/:id" element={<ShootDetail />} />
       <Route path="/app/*" element={<Navigate to="/app" replace />} />
     </Routes>
   )

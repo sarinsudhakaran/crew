@@ -31,8 +31,25 @@ export interface Me {
   orgs: { id: string; kind: 'agency' | 'supplier'; name: string; role: string }[]
 }
 
+export interface ShootSummary {
+  id: string
+  brand: string
+  idea: string
+  date: string
+  state: string
+  /** Paise; 0 before a crew is matched. */
+  total: number
+  budget: number
+  crew: number
+}
+
 export interface MatchResult {
   id: string
+  brand: string
+  idea: string
+  date: string
+  /** Paise. */
+  budget: number
   state: string
   /** Paise. */
   total: number

@@ -1,6 +1,7 @@
 import type { Db } from './db'
 import { and, eq } from 'drizzle-orm'
-import { memberships, orgs, supplierBusyDates, supplierProfiles, users } from './schema'
+import { memberships, orgs, shoots, supplierBusyDates, supplierProfiles, users } from './schema'
+import { createShoot, matchShoot } from './shoots'
 
 export type RoleId = 'studio' | 'photo' | 'mua' | 'gear' | 'assist'
 
@@ -92,19 +93,38 @@ async function seedDemoAccounts(db: Db) {
     .from(memberships)
     .innerJoin(orgs, eq(orgs.id, memberships.orgId))
     .where(and(eq(memberships.userId, riya.id), eq(orgs.kind, 'agency')))
-  if (owned) return
-  const [agency] = await db
-    .insert(orgs)
-    .values({ kind: 'agency', name: 'Frame & Co.', city: 'Mumbai', workEmail: 'riya@frameandco.in', typicalBudget: rupees(150000) })
-    .returning()
-  await db.insert(memberships).values({ orgId: agency.id, userId: riya.id, role: 'owner' })
+  let agencyId = owned?.id
+  if (!agencyId) {
+    const [agency] = await db
+      .insert(orgs)
+      .values({ kind: 'agency', name: 'Frame & Co.', city: 'Mumbai', workEmail: 'riya@frameandco.in', typicalBudget: rupees(150000) })
+      .returning()
+    await db.insert(memberships).values({ orgId: agency.id, userId: riya.id, role: 'owner' })
+    agencyId = agency.id
+  }
+
+  // A ready-made history: two matched shoots and one draft.
+  const [anyShoot] = await db.select({ id: shoots.id }).from(shoots).where(eq(shoots.agencyId, agencyId)).limit(1)
+  if (anyShoot) return
+  const all: RoleId[] = ['studio', 'photo', 'mua', 'gear', 'assist']
+  const base = { agencyId, createdBy: riya.id, city: 'Mumbai' }
+  const lumen = await createShoot(db, { ...base, brand: 'Lumen Skin', idea: 'Skincare launch lookbook, 4 looks, 20 retouched images, 6-month social rights', date: '2026-12-17', budget: rupees(150000), roles: all.map((role) => ({ role })) })
+  const kora = await createShoot(db, { ...base, brand: 'Kora Jewellery', idea: 'Festive campaign, 6 looks, print and social', date: '2027-01-08', budget: rupees(250000), roles: all.map((role) => ({ role, have: role === 'assist' })) })
+  await createShoot(db, { ...base, brand: 'Nimbu Sodas', idea: 'Summer social reels, 3 flavours, studio and props', date: '2027-01-22', budget: rupees(120000), roles: ['studio', 'photo', 'gear'].map((role) => ({ role: role as RoleId })) })
+  await matchShoot(db, lumen)
+  await matchShoot(db, kora)
 }
 
 /** Seeds the Mumbai suppliers into an empty database and makes sure the demo accounts exist. */
 export async function seedDemo(db: Db) {
-  await seedDemoAccounts(db)
   const [existing] = await db.select({ id: supplierProfiles.orgId }).from(supplierProfiles).limit(1)
-  if (existing) return { suppliers: 0 }
-  for (const s of DEMO) await addSupplier(db, s)
-  return { suppliers: DEMO.length }
+  if (!existing) {
+    const made = await db.insert(orgs).values(DEMO.map((s) => ({ kind: 'supplier' as const, name: s.name, city: 'Mumbai' }))).returning({ id: orgs.id })
+    await db.insert(supplierProfiles).values(DEMO.map((s, i) => ({
+      orgId: made[i].id, role: s.role, city: 'Mumbai', fee: s.fee, rating: s.rating ?? 4.5, jobs: s.jobs ?? 20,
+      gstRegistered: s.gstRegistered ?? false, verified: s.verified ?? true, live: s.live ?? true,
+    })))
+  }
+  await seedDemoAccounts(db)
+  return { suppliers: existing ? 0 : DEMO.length }
 }
