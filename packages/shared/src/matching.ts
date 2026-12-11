@@ -31,11 +31,11 @@ export interface MatchResult {
 }
 
 /** PRD: rating × 20 + jobs capped at 60 ÷ 2 − fee (in rupees) ÷ 1,000. */
-const score = (s: MatchSupplier) => s.rating * 20 + Math.min(s.jobs, 60) / 2 - s.fee / 100 / 1000
+export const supplierScore = (s: Pick<MatchSupplier, 'rating' | 'jobs' | 'fee'>) => s.rating * 20 + Math.min(s.jobs, 60) / 2 - s.fee / 100 / 1000
 
-type Pick = { role: string; supplier: MatchSupplier | null }
+type CrewPick = { role: string; supplier: MatchSupplier | null }
 
-const brandTotal = (picks: Pick[]) =>
+const brandTotal = (picks: CrewPick[]) =>
   priceShoot({
     lines: picks.flatMap(({ role, supplier }) => (supplier ? [{ role, fee: supplier.fee, gstRegistered: supplier.gstRegistered }] : [])),
   }).total
@@ -48,9 +48,9 @@ export function matchCrew({ roles, suppliers, city, date, budget }: MatchInput):
   const eligible = suppliers.filter((s) => s.verified && s.live && s.city === city && !s.busyDates.includes(date))
   const pool = (role: string) => eligible.filter((s) => s.role === role)
 
-  const picks: Pick[] = roles.map(({ role, have }) => {
+  const picks: CrewPick[] = roles.map(({ role, have }) => {
     if (have) return { role, supplier: null }
-    const ranked = pool(role).sort((a, b) => score(b) - score(a))
+    const ranked = pool(role).sort((a, b) => supplierScore(b) - supplierScore(a))
     return { role, supplier: ranked[0] ?? null }
   })
 
@@ -61,7 +61,7 @@ export function matchCrew({ roles, suppliers, city, date, budget }: MatchInput):
       for (const to of pool(role)) {
         const saved = supplier.fee - to.fee
         if (saved <= 0) continue
-        const cost = (score(supplier) - score(to)) / saved
+        const cost = (supplierScore(supplier) - supplierScore(to)) / saved
         if (!best || cost < best.cost) best = { i, to, cost }
       }
     })

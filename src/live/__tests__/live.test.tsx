@@ -37,6 +37,13 @@ function fakeApi() {
     if (path === '/shoots' && method === 'GET') return json(200, state.shoots)
     if (path === '/shoots') return json(201, { id: 's1', state: 'draft' })
     if (path === '/shoots/s1/match') { state.s1 = MATCHED; return json(200, MATCHED) }
+    if (path === '/shoots/s1/contract') {
+      state.s1 = { ...state.s1, state: 'contract_sent', lines: [
+        { id: 'l1', role: 'studio', supplier: 'Bandra Light Studio', fee: 2800000, gst: 504000, stage: 'wrap', status: 'signed' },
+        { id: 'l2', role: 'photo', supplier: 'Sameer Rao', fee: 4800000, gst: 864000, stage: 'approval', status: 'pending' },
+      ] }
+      return json(200, state.s1)
+    }
     if (path === '/shoots/s1') return json(200, state.s1)
     if (path === '/shoots/s3/match') { state.s3 = { ...state.s3, state: 'matched', total: 9000000, picks: [{ role: 'studio', supplier: { id: 'x9', name: 'Powai White Box', fee: 2000000, rating: 4.3, jobs: 9 } }] }; return json(200, state.s3) }
     if (path === '/shoots/s3') return json(200, state.s3)
@@ -52,13 +59,15 @@ const at = (path: string) => render(<MemoryRouter initialEntries={[path]}><LiveR
 const type = async (label: RegExp, value: string) => fireEvent.change(await screen.findByLabelText(label), { target: { value } })
 
 describe('live app', () => {
-  it('logs in with phone and code, then asks a new user to set up their agency', async () => {
+  it('logs in with phone and code; a new user picks "I run shoots" and sets up their agency', async () => {
     at('/app')
     await type(/mobile number/i, '98200 00001')
     fireEvent.click(await screen.findByRole('button', { name: /send code/i }))
     await type(/6-digit code/i, '123456')
     fireEvent.click(await screen.findByRole('button', { name: /log in/i }))
 
+    expect(await screen.findByRole('heading', { name: /how will you use crew/i })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }))
     expect(await screen.findByRole('heading', { name: /set up your agency/i })).toBeTruthy()
     expect(api.calls.find((c) => c.path === '/auth/otp/start')?.body).toEqual({ phone: '+919820000001' })
     expect(api.calls.find((c) => c.path === '/auth/otp/verify')?.body).toEqual({ phone: '+919820000001', code: '123456' })
@@ -115,5 +124,15 @@ describe('live app', () => {
     at('/app/brief')
     fireEvent.click(await screen.findByRole('button', { name: /log out/i }))
     expect(await screen.findByRole('heading', { name: /log in to crew/i })).toBeTruthy()
+  })
+
+  it('sends the contract from a matched shoot and shows who still has to sign', async () => {
+    api.state.loggedIn = true
+    api.state.orgs = [{ id: 'a1', kind: 'agency', name: 'Frame & Co.', role: 'owner' }]
+    api.state.s1 = { ...api.MATCHED, lines: [] }
+    at('/app/shoots/s1')
+    fireEvent.click(await screen.findByRole('button', { name: /send contract/i }))
+    expect(await screen.findByText(/1 of 2 signed/i)).toBeTruthy()
+    expect(screen.getByText('Waiting to sign')).toBeTruthy()
   })
 })

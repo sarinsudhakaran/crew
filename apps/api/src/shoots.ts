@@ -1,7 +1,7 @@
 import { matchCrew, priceShoot, transition, type MatchSupplier } from '@crew/shared'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { Db } from './db'
-import { orgs, shootRoles, shoots, supplierBusyDates, supplierProfiles } from './schema'
+import { contractLines, orgs, shootRoles, shoots, supplierBusyDates, supplierProfiles } from './schema'
 import type { RoleId } from './seed'
 
 export type Shoot = typeof shoots.$inferSelect
@@ -66,10 +66,21 @@ export async function shootView(db: Db, shootId: string) {
     const s = r.supplierOrgId ? byId.get(r.supplierOrgId) : undefined
     return { role: r.role, supplier: s ? { id: s.id, name: s.name, fee: s.p.fee, rating: s.p.rating, jobs: s.p.jobs, gstRegistered: s.p.gstRegistered } : null }
   })
+  const lineRows = await db
+    .select({ l: contractLines, name: orgs.name })
+    .from(contractLines)
+    .innerJoin(orgs, eq(orgs.id, contractLines.supplierOrgId))
+    .where(eq(contractLines.shootId, shoot.id))
+    .orderBy(asc(contractLines.createdAt))
+  const order = new Map(roles.map((r) => [r.role, r.position]))
+  const lines = lineRows
+    .map(({ l, name }) => ({ id: l.id, role: l.role, supplier: name, fee: l.fee, gst: l.gst, stage: l.stage, status: l.status, signedAt: l.signedAt }))
+    .sort((a, b) => (order.get(a.role) ?? 0) - (order.get(b.role) ?? 0))
   const total = priceShoot({ lines: picks.flatMap((p) => (p.supplier ? [{ role: p.role, fee: p.supplier.fee, gstRegistered: p.supplier.gstRegistered }] : [])) }).total
   return {
     id: shoot.id, agencyId: shoot.agencyId, brand: shoot.brand, idea: shoot.idea, date: shoot.date, city: shoot.city,
     budget: shoot.budget, state: shoot.state, total, gap: Math.max(0, total - shoot.budget),
+    lines,
     picks: picks.map(({ role, supplier }) => ({ role, supplier: supplier && { id: supplier.id, name: supplier.name, fee: supplier.fee, rating: supplier.rating, jobs: supplier.jobs } })),
   }
 }

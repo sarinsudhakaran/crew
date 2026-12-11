@@ -109,3 +109,35 @@ export const shootRoles = pgTable(
   },
   (t) => [primaryKey({ columns: [t.shootId, t.position] })],
 )
+
+export const kycStatus = pgEnum('kyc_status', ['verified', 'failed'])
+
+/** PAN and bank check result. Only masked values are stored. */
+export const supplierKyc = pgTable('supplier_kyc', {
+  orgId: uuid('org_id').primaryKey().references(() => orgs.id),
+  status: kycStatus('status').notNull(),
+  panMasked: text('pan_masked').notNull(),
+  bankLast4: text('bank_last4').notNull(),
+  ifsc: text('ifsc').notNull(),
+  reason: text('reason'),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const payStage = pgEnum('pay_stage', ['wrap', 'approval'])
+export const lineStatus = pgEnum('line_status', ['pending', 'signed', 'declined'])
+
+/** One line per supplier on the shoot's single contract. */
+export const contractLines = pgTable('contract_lines', {
+  id: id(),
+  shootId: uuid('shoot_id').notNull().references(() => shoots.id),
+  role: roleId('role').notNull(),
+  supplierOrgId: uuid('supplier_org_id').notNull().references(() => orgs.id),
+  /** Paise. */
+  fee: bigint('fee', { mode: 'number' }).notNull(),
+  gst: bigint('gst', { mode: 'number' }).notNull(),
+  stage: payStage('stage').notNull(),
+  status: lineStatus('status').notNull().default('pending'),
+  signedAt: timestamp('signed_at', { withTimezone: true }),
+  signedBy: uuid('signed_by').references(() => users.id),
+  createdAt: createdAt(),
+})

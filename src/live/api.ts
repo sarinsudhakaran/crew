@@ -43,6 +43,45 @@ export interface ShootSummary {
   crew: number
 }
 
+export interface ContractLine {
+  id: string
+  role: RoleId
+  supplier: string
+  /** Paise. */
+  fee: number
+  gst: number
+  stage: 'wrap' | 'approval'
+  status: 'pending' | 'signed' | 'declined'
+}
+
+export interface Booking {
+  id: string
+  shootId: string
+  brand: string
+  idea: string
+  date: string
+  city: string
+  shootState: string
+  role: RoleId
+  fee: number
+  gst: number
+  stage: 'wrap' | 'approval'
+  status: 'pending' | 'signed' | 'declined'
+  agency: string
+  paymentScore: string
+}
+
+export interface SupplierMe {
+  id: string
+  name: string
+  role: RoleId
+  fee: number
+  rating: number
+  jobs: number
+  status: 'live' | 'under_review'
+  kyc: { status: 'verified' | 'failed'; pan: string; bank: string; ifsc: string; reason?: string | null } | null
+}
+
 export interface MatchResult {
   id: string
   brand: string
@@ -55,6 +94,7 @@ export interface MatchResult {
   total: number
   /** Paise over budget; 0 when the crew fits. */
   gap: number
+  lines?: ContractLine[]
   picks: { role: RoleId; supplier: { id: string; name: string; fee: number; rating: number; jobs: number } | null }[]
 }
 

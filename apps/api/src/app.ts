@@ -2,16 +2,20 @@ import cookie from '@fastify/cookie'
 import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
 import { ZodError } from 'zod'
+import { stubKyc, type KycChecker } from './adapters/kyc'
 import type { OtpSender } from './adapters/otp'
 import { dbUp, type Db } from './db'
 import { agencyRoutes } from './routes/agencies'
 import { authRoutes } from './routes/auth'
-import { shootRoutes } from './routes/shoots'
+import { shootActionRoutes, shootRoutes } from './routes/shoots'
+import { supplierRoutes } from './routes/suppliers'
 import { DEMO_ACCOUNTS } from './seed'
 
 export interface AppOptions {
   db: Db
   otp: OtpSender
+  /** PAN and bank checks; the stub is used until a vendor is chosen. */
+  kyc?: KycChecker
   cookieSecret: string
   /** Demo only: every OTP is this code. Never set in production. */
   fixedOtp?: string
@@ -19,7 +23,7 @@ export interface AppOptions {
   webDist?: string
 }
 
-export async function buildApp({ db, otp, cookieSecret, fixedOtp, webDist }: AppOptions) {
+export async function buildApp({ db, otp, kyc = stubKyc, cookieSecret, fixedOtp, webDist }: AppOptions) {
   const app = Fastify({ logger: false })
   await app.register(cookie, { secret: cookieSecret })
 
@@ -38,6 +42,8 @@ export async function buildApp({ db, otp, cookieSecret, fixedOtp, webDist }: App
       authRoutes(api, { db, otp, fixedOtp })
       agencyRoutes(api, { db })
       shootRoutes(api, { db })
+      shootActionRoutes(api, { db })
+      supplierRoutes(api, { db, kyc })
       // Demo mode only: lets the login screen offer one-tap demo accounts.
       if (fixedOtp) api.get('/demo', async () => ({ code: fixedOtp, accounts: DEMO_ACCOUNTS }))
     },

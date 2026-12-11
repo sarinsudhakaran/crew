@@ -19,7 +19,7 @@ describe('Riya\'s shoots', () => {
     const { app, cookie } = await asRiya()
     const list = (await app.inject({ url: '/api/shoots', headers: { cookie } })).json()
     expect(list.map((s: any) => [s.brand, s.date, s.state])).toEqual([
-      ['Lumen Skin', '2026-12-17', 'matched'],
+      ['Lumen Skin', '2026-12-17', 'contract_sent'],
       ['Kora Jewellery', '2027-01-08', 'matched'],
       ['Nimbu Sodas', '2027-01-22', 'draft'],
     ])

@@ -22,6 +22,13 @@
       "when": 1797003964265,
       "tag": "0002_shoots",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797006470115,
+      "tag": "0003_contracts",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Db } from '../db'
 import { memberships, orgs, shoots } from '../schema'
+import { replaceRole, sendContract } from '../contracts'
 import { createShoot, matchShoot, shootView } from '../shoots'
 import { City } from './agencies'
 import { requireUser } from './session'
@@ -68,6 +69,37 @@ export function shootRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!shoot || !(await briefAgencies(db, user.id)).includes(shoot.agencyId)) return reply.code(404).send({ error: 'Shoot not found.' })
     const r = await matchShoot(db, shoot)
     if (!r.ok) return reply.code(409).send({ error: r.reason })
+    return reply.send(await shootView(db, shoot.id))
+  })
+}
+
+/** Producer actions on a shoot that needs the caller to run briefs for its agency. */
+export function shootActionRoutes(app: FastifyInstance, { db }: { db: Db }) {
+  const load = async (userId: string, id: string) => {
+    if (!z.string().uuid().safeParse(id).success) return null
+    const [shoot] = await db.select().from(shoots).where(eq(shoots.id, id))
+    return shoot && (await briefAgencies(db, userId)).includes(shoot.agencyId) ? shoot : null
+  }
+
+  app.post<{ Params: { id: string } }>('/shoots/:id/contract', async (req, reply) => {
+    const user = await requireUser(db, req, reply)
+    if (!user) return
+    const shoot = await load(user.id, req.params.id)
+    if (!shoot) return reply.code(404).send({ error: 'Shoot not found.' })
+    const view = await shootView(db, shoot.id)
+    const r = await sendContract(db, shoot, { gap: view!.gap })
+    if (!r.ok) return reply.code(r.status).send({ error: r.reason })
+    return reply.send(await shootView(db, shoot.id))
+  })
+
+  app.post<{ Params: { id: string } }>('/shoots/:id/replace', async (req, reply) => {
+    const user = await requireUser(db, req, reply)
+    if (!user) return
+    const shoot = await load(user.id, req.params.id)
+    if (!shoot) return reply.code(404).send({ error: 'Shoot not found.' })
+    const { role } = z.object({ role: Role }).parse(req.body)
+    const r = await replaceRole(db, shoot, role)
+    if (!r.ok) return reply.code(r.status).send({ error: r.reason })
     return reply.send(await shootView(db, shoot.id))
   })
 }

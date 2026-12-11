@@ -1,6 +1,7 @@
 import type { Db } from './db'
 import { and, eq } from 'drizzle-orm'
-import { memberships, orgs, shoots, supplierBusyDates, supplierProfiles, users } from './schema'
+import { contractLines, memberships, orgs, shoots, supplierBusyDates, supplierKyc, supplierProfiles, users } from './schema'
+import { sendContract } from './contracts'
 import { createShoot, matchShoot } from './shoots'
 
 export type RoleId = 'studio' | 'photo' | 'mua' | 'gear' | 'assist'
@@ -17,6 +18,11 @@ export interface NewSupplier {
   verified?: boolean
   live?: boolean
   busyDates?: string[]
+}
+
+/** Adds a person to an organisation. */
+export async function addMember(db: Db, m: { orgId: string; userId: string; role: 'owner' | 'producer' | 'finance' | 'member' }) {
+  await db.insert(memberships).values(m).onConflictDoNothing()
 }
 
 /** Adds a supplier business with a live, verified profile unless told otherwise. */
@@ -77,6 +83,8 @@ const DEMO: NewSupplier[] = [
 /** One-tap logins shown on the login screen in demo mode. */
 export const DEMO_ACCOUNTS: { phone: string | null; name: string; role: string }[] = [
   { phone: '+919820000001', name: 'Riya Kapoor', role: 'Producer at Frame & Co.' },
+  { phone: '+919820000002', name: 'Sameer Rao', role: 'Photographer · a booking request is waiting' },
+  { phone: '+919820000003', name: 'Ira Menon', role: 'Makeup and hair · PAN and bank not verified yet' },
   /** No number: the login screen makes a fresh one each time, so sign-up always starts empty. */
   { phone: null, name: 'New user', role: 'Starts from sign-up' },
 ]
@@ -115,6 +123,25 @@ async function seedDemoAccounts(db: Db) {
   await matchShoot(db, kora)
 }
 
+/** Gives a demo person a login on an existing supplier business. */
+async function linkSupplierLogin(db: Db, phone: string, name: string, kyc: boolean) {
+  const [user] = await db.insert(users).values({ phone, name }).onConflictDoUpdate({ target: users.phone, set: { name } }).returning()
+  const [org] = await db.select({ id: orgs.id }).from(orgs).where(and(eq(orgs.kind, 'supplier'), eq(orgs.name, name)))
+  if (!org) return
+  await addMember(db, { orgId: org.id, userId: user.id, role: 'owner' })
+  if (kyc) await db.insert(supplierKyc).values({ orgId: org.id, status: 'verified', panMasked: 'ABCDE••••F', bankLast4: '6789', ifsc: 'HDFC0001234' }).onConflictDoNothing()
+}
+
+/** Lumen Skin's contract is out: studio, gear and assistants have signed; Sameer and Ira have not. */
+async function seedDemoContract(db: Db) {
+  const [lumen] = await db.select().from(shoots).where(eq(shoots.brand, 'Lumen Skin')).limit(1)
+  if (!lumen || lumen.state !== 'matched') return
+  if (!(await sendContract(db, lumen, { gap: 0 })).ok) return
+  for (const role of ['studio', 'gear', 'assist'] as const) {
+    await db.update(contractLines).set({ status: 'signed', signedAt: new Date() }).where(and(eq(contractLines.shootId, lumen.id), eq(contractLines.role, role)))
+  }
+}
+
 /** Seeds the Mumbai suppliers into an empty database and makes sure the demo accounts exist. */
 export async function seedDemo(db: Db) {
   const [existing] = await db.select({ id: supplierProfiles.orgId }).from(supplierProfiles).limit(1)
@@ -126,5 +153,8 @@ export async function seedDemo(db: Db) {
     })))
   }
   await seedDemoAccounts(db)
+  await linkSupplierLogin(db, '+919820000002', 'Sameer Rao', true)
+  await linkSupplierLogin(db, '+919820000003', 'Ira Menon', false)
+  await seedDemoContract(db)
   return { suppliers: existing ? 0 : DEMO.length }
 }
