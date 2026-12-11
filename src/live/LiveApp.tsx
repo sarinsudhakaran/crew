@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AgencySetup, Gate, Login } from './auth'
 import { BrandPage } from './brand'
 import { CancelShoot, Invoice, NewBrief, Rebook, ShootDetail, Shoots } from './producer'
-import { BookingDetail, Deliver, Kyc, Start, SupplierHome, SupplierJoin, SupplierMoneyScreen } from './supplier'
+import { BookingDetail, Deliver, Kyc, Start, SupplierHome, SupplierDispute, SupplierJoin, SupplierMoneyScreen } from './supplier'
 import { InboxScreen } from './inbox'
 import { OpsHome, OpsShoot } from './ops'
 
@@ -23,6 +23,7 @@ export function LiveRoutes() {
       <Route path="/b/:token" element={<BrandPage />} />
       <Route path="/app/bookings/:id/deliver" element={<Deliver />} />
       <Route path="/app/money" element={<SupplierMoneyScreen />} />
+      <Route path="/app/bookings/:id/dispute" element={<SupplierDispute />} />
       <Route path="/app/inbox" element={<InboxScreen />} />
       <Route path="/app/ops" element={<OpsHome />} />
       <Route path="/app/ops/shoots/:id" element={<OpsShoot />} />

@@ -214,11 +214,13 @@ export async function requestChanges({ db }: MoneyDeps, shoot: Shoot, note: stri
   return { ok: true }
 }
 
-export async function approve({ db }: MoneyDeps, shoot: Shoot, how: 'approval' | 'auto_approval'): Promise<Result> {
+export async function approve({ db }: MoneyDeps, shoot: Shoot, how: 'approval' | 'auto_approval' | 'ops'): Promise<Result> {
   if (shoot.changeNote) return fail(409, 'Changes are in progress.')
+  if (shoot.disputedAt) return fail(409, 'A dispute is open. Crew ops will decide.')
   const step = await setState(db, shoot, 'approve')
   if (!step.ok) return fail(409, 'There are no images to approve.')
-  await logEvent(db, shoot.id, { actor: how === 'approval' ? 'Brand' : 'Crew', kind: 'approve', text: how === 'approval' ? 'Brand approved the images.' : 'Auto-approved: 3 days passed with no reply.' })
+  const text = { approval: 'Brand approved the images.', auto_approval: 'Auto-approved: 3 days passed with no reply.', ops: 'Crew ops approved the images after a dispute.' }[how]
+  await logEvent(db, shoot.id, { actor: how === 'approval' ? 'Brand' : how === 'ops' ? 'Crew ops' : 'Crew', kind: 'approve', text })
   const rows = await db.select({ s: shares }).from(shares).innerJoin(contractLines, eq(contractLines.id, shares.lineId))
     .where(and(eq(shares.shootId, shoot.id), eq(contractLines.stage, 'approval')))
   for (const { s } of rows) if (s.state === 'secured') await queueShare(db, s, how)
@@ -307,6 +309,49 @@ async function completeIfSettled(db: Db, shoot: Shoot) {
   }
 }
 
+// ── Disputes ────────────────────────────────────────────────────────────────
+
+const DISPUTABLE = ['live', 'wrapped', 'delivered', 'approved']
+
+/** EDG-2: holds every queued or approved payout on the shoot and stops auto-approve until ops decides. */
+export async function raiseDispute({ db }: MoneyDeps, shoot: Shoot, by: string, reason: string, actorId?: string): Promise<Result> {
+  if (!DISPUTABLE.includes(shoot.state)) return fail(409, 'Disputes open from shoot day until payouts are released.')
+  if (shoot.disputedAt) return fail(409, 'A dispute is already open on this shoot.')
+  await db.update(shoots).set({ disputeBy: by, disputeReason: reason, disputedAt: new Date() }).where(eq(shoots.id, shoot.id))
+  for (const s of await db.select().from(shares).where(and(eq(shares.shootId, shoot.id), inArray(shares.state, ['queued', 'approved'])))) {
+    await moveShare(db, s, 'hold', { holdReason: `Dispute: ${reason}` })
+  }
+  await logEvent(db, shoot.id, { actorId, actor: by, kind: 'dispute', text: `Dispute raised: ${reason}` })
+  await notifyStaff(db, `Dispute on ${shoot.brand}: ${reason}`, '/app/ops')
+  await notifyOrg(db, shoot.agencyId, `${by} raised a dispute on ${shoot.brand}. Payouts are on hold.`, `/app/shoots/${shoot.id}`)
+  return { ok: true }
+}
+
+/** Ops decides: release pays as normal; refund_photo returns the photographer's share to the brand. */
+export async function resolveDispute(deps: MoneyDeps, shoot: Shoot, outcome: 'release' | 'refund_photo', note: string, actorId: string): Promise<Result> {
+  const { db } = deps
+  if (!shoot.disputedAt) return fail(409, 'There is no open dispute on this shoot.')
+  await db.update(shoots).set({ disputeBy: null, disputeReason: null, disputedAt: null, changeNote: null }).where(eq(shoots.id, shoot.id))
+  shoot.disputedAt = null
+  shoot.changeNote = null
+  for (const s of await db.select().from(shares).where(and(eq(shares.shootId, shoot.id), eq(shares.state, 'held')))) {
+    if (s.holdReason?.startsWith('Dispute')) await moveShare(db, s, 'release_hold', { holdReason: null })
+  }
+  if (outcome === 'refund_photo') {
+    const rows = await db.select({ s: shares }).from(shares).innerJoin(contractLines, eq(contractLines.id, shares.lineId))
+      .where(and(eq(shares.shootId, shoot.id), eq(contractLines.stage, 'approval'), eq(shares.state, 'secured')))
+    for (const { s } of rows) {
+      await moveShare(db, s, 'refund')
+      await refund(db, shoot.id, s.fee + s.gst, 'Dispute decided for the brand.')
+    }
+  }
+  await logEvent(db, shoot.id, { actorId, actor: 'Crew ops', kind: 'dispute_resolved', text: `Dispute resolved (${outcome === 'release' ? 'pay as agreed' : 'photographer share refunded'}): ${note}` })
+  if (shoot.state === 'delivered') await approve(deps, shoot, 'ops')
+  else await completeIfSettled(db, shoot)
+  await notifyOrg(db, shoot.agencyId, `The dispute on ${shoot.brand} is resolved.`, `/app/shoots/${shoot.id}`)
+  return { ok: true }
+}
+
 // ── Cancellation ────────────────────────────────────────────────────────────
 
 export async function cancellationPreview({ db, clock }: MoneyDeps, shoot: Shoot) {
@@ -348,7 +393,7 @@ export async function runDueJobs(deps: MoneyDeps, now: Date) {
   const { db } = deps
   const delivered = await db.select().from(shoots).where(eq(shoots.state, 'delivered'))
   for (const s of delivered) {
-    if (!s.changeNote && s.deliveredAt && now.getTime() - s.deliveredAt.getTime() >= AUTO_APPROVE_MS) await approve(deps, s, 'auto_approval')
+    if (!s.changeNote && !s.disputedAt && s.deliveredAt && now.getTime() - s.deliveredAt.getTime() >= AUTO_APPROVE_MS) await approve(deps, s, 'auto_approval')
   }
   const early = ['draft', 'matched', 'contract_sent', 'signed', 'funding_requested'] as const
   const unfunded = await db.select().from(shoots).where(and(inArray(shoots.state, [...early]), eq(shoots.fundingAlertSent, false)))

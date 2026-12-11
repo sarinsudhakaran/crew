@@ -51,7 +51,7 @@ describe('ops console', () => {
       const path = url.replace(/^\/api/, ''); calls.push(`${init?.method ?? 'GET'} ${path}`)
       if (path === '/me') return json(200, { id: 'u9', phone: '+919820000004', name: 'Neha (Crew ops)', staff: true, orgs: [] })
       if (path === '/ops/releases') return json(200, queue)
-      if (path === '/ops/suppliers' || path === '/ops/shoots') return json(200, [])
+      if (path === '/ops/suppliers' || path === '/ops/shoots' || path === '/ops/disputes') return json(200, [])
       if (path === '/inbox') return json(200, { unread: 0, items: [] })
       if (path === '/ops/shares/sh1/approve') { queue = []; return json(200, { state: 'paid' }) }
       return json(404, { error: 'Not found' })

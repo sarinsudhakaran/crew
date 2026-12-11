@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { BadgeCheck, CalendarClock, ChevronRight, Inbox } from 'lucide-react'
-import { Badge, type BadgeStatus, Card, ChoiceGroup, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, StatTile } from '@/ui'
+import { Badge, type BadgeStatus, Card, ChoiceGroup, DataRow, EmptyState, Field, Input, Money, Screen, SectionTitle, StatTile, Textarea } from '@/ui'
 import { api, type Booking, type RoleId, type SupplierMe, type SupplierMoney } from './api'
 import { dayLabel, errorText, InboxButton, Loading, LogoutButton, roleLabel, ROLES, rupees, useMe } from './common'
 
@@ -139,6 +139,10 @@ export function BookingDetail() {
     >
       <div className="grid max-w-prose gap-6">
         {booking.status === 'signed' && <PayStatus booking={booking} />}
+        {booking.dispute && <Badge status="danger">{`Dispute open (${booking.dispute.by}): ${booking.dispute.reason}`}</Badge>}
+        {booking.status === 'signed' && !booking.dispute && ['live', 'wrapped', 'delivered', 'approved'].includes(booking.shootState) && booking.share && ['secured', 'queued', 'approved'].includes(booking.share.state) && (
+          <Link className="text-button font-semibold underline underline-offset-4" to={`/app/bookings/${booking.id}/dispute`}>Something wrong? Raise a dispute</Link>
+        )}
         {booking.status === 'declined' && <Badge status="neutral">You declined this request.</Badge>}
         <section>
           <SectionTitle>The work</SectionTitle>
@@ -321,6 +325,24 @@ export function SupplierMoneyScreen() {
           <p className="mt-3 text-caption text-ink-mute">TDS and GST TCS are deposited against your PAN and GSTIN. They show in your Form 26AS and GSTR-2B, and you can claim them back.</p>
         </section>
       </div>
+    </Screen>
+  )
+}
+
+export function SupplierDispute() {
+  const nav = useNavigate()
+  const { id } = useParams()
+  const [reason, setReason] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState<string | null>(null)
+  const send = async () => {
+    setBusy(true); setError(null)
+    try { await api.post(`/bookings/${id}/dispute`, { reason }); nav(`/app/bookings/${id}`, { replace: true }) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Screen onBack={() => nav(-1)} title="Raise a dispute" subtitle="Crew ops reads the contract, check-ins and messages, then decides. Payouts on this shoot pause until then."
+      footer={{ primary: { label: 'Raise the dispute', onClick: send, loading: busy, disabled: reason.trim().length < 5 }, note: error ?? undefined }}>
+      <Field className="max-w-prose" label="What went wrong?"><Textarea rows={5} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
     </Screen>
   )
 }

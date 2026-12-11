@@ -1,12 +1,12 @@
 import { priceShoot } from '@crew/shared'
-import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { lineFor, supplierOrgsOf } from '../contracts'
 import type { Db } from '../db'
 import {
   acceptCredit, applyForCredit, approve, cancel, cancellationPreview, checkIn, deliver, holdShare, receiveFunds,
-  notifyOrg, releaseShare, requestChanges, requestFunding, retryPayout, shootByToken, startDay, wrap, logEvent, istDate, type MoneyDeps,
+  notifyOrg, raiseDispute, resolveDispute, releaseShare, requestChanges, requestFunding, retryPayout, shootByToken, startDay, wrap, logEvent, istDate, type MoneyDeps,
 } from '../money'
 import {
   contractLines, creditOffers, escrowAccounts, notifications, orgs, payouts, ratings, shares, shootRoles,
@@ -35,6 +35,7 @@ export async function brandView(db: Db, shoot: Shoot) {
     brand: shoot.brand, idea: shoot.idea, date: shoot.date, city: shoot.city, agency: agency.name, state: shoot.state,
     lines, fees: price.fees, gstOnFees: price.gstOnFees, platformFee: price.platformFee, platformGst: price.platformGst,
     total: shoot.contractTotal ?? price.total, fundingMode: shoot.fundingMode,
+    dispute: shoot.disputedAt ? { by: shoot.disputeBy, reason: shoot.disputeReason } : null,
     received: acct?.received ?? 0, refunded: acct?.refunded ?? 0,
     escrow: acct ? { accountNumber: acct.accountNumber, ifsc: acct.ifsc, name: `Crew Escrow – ${shoot.brand}` } : null,
     offers: offers.map((o) => ({ id: o.id, status: o.status, nbfc: o.nbfc, days: o.days, annualRate: o.annualRate, amount: o.amount, interest: o.interest, totalRepayable: o.totalRepayable, reason: o.reason })),
@@ -175,6 +176,14 @@ export function moneyRoutes(app: FastifyInstance, deps: MoneyDeps & { devTools?:
     return send(reply, r) ?? reply.send(await brandView(db, (await shootByToken(db, req.params.token))!))
   })
 
+  app.post<{ Params: { token: string } }>('/brand/:token/dispute', async (req, reply) => {
+    const shoot = await brandShoot(req.params.token, reply)
+    if (!shoot) return
+    const { reason } = z.object({ reason: z.string().trim().min(5, 'Say what went wrong').max(500) }).parse(req.body)
+    const r = await raiseDispute(deps, shoot, 'Brand', reason)
+    return send(reply, r) ?? reply.send(await brandView(db, (await shootByToken(db, req.params.token))!))
+  })
+
   // ── Demo controls: simulate the bank ──
   if (deps.devTools) {
     app.post<{ Params: { token: string } }>('/dev/escrow/:token/credit', async (req, reply) => {
@@ -195,6 +204,13 @@ export function moneyRoutes(app: FastifyInstance, deps: MoneyDeps & { devTools?:
       return send(reply, await run(req.params.id, user, req.body)) ?? reply.send({ ok: true })
     })
   supplierLine('checkin', (id, u) => checkIn(deps, id, u.id))
+  supplierLine('dispute', async (id, u, body) => {
+    const { reason } = z.object({ reason: z.string().trim().min(5, 'Say what went wrong').max(500) }).parse(body)
+    const [line] = await db.select().from(contractLines).where(eq(contractLines.id, id))
+    const [shoot] = await db.select().from(shoots).where(eq(shoots.id, line.shootId))
+    const [org] = await db.select({ name: orgs.name }).from(orgs).where(eq(orgs.id, line.supplierOrgId))
+    return raiseDispute(deps, shoot, org.name, reason, u.id)
+  })
   supplierLine('deliver', (id, u, body) => deliver(deps, id, u.id, z.object({ link: z.string().trim().url('Paste the full link, starting https://'), count: z.number().int().positive() }).parse(body)))
 
   app.post('/supplier/speed', async (req, reply) => {
@@ -286,6 +302,22 @@ export function moneyRoutes(app: FastifyInstance, deps: MoneyDeps & { devTools?:
     if (!isUuid(req.params.id)) return reply.code(404).send({ error: 'Payout not found.' })
     const r = await retryPayout(deps, req.params.id)
     return r.ok ? reply.send(r.payout) : send(reply, r)
+  })
+
+  /** EDG-2: open disputes and the ops decision. */
+  app.get('/ops/disputes', async (req, reply) => {
+    if (!(await staff(req, reply))) return
+    const rows = await db.select({ s: shoots, agency: orgs.name }).from(shoots).innerJoin(orgs, eq(orgs.id, shoots.agencyId)).where(isNotNull(shoots.disputedAt))
+    return reply.send(rows.map(({ s, agency }) => ({ shootId: s.id, brand: s.brand, agency, date: s.date, state: s.state, by: s.disputeBy, reason: s.disputeReason, at: s.disputedAt, deliveryLink: s.deliveryLink })))
+  })
+  app.post<{ Params: { id: string } }>('/ops/shoots/:id/resolve', async (req, reply) => {
+    const user = await staff(req, reply)
+    if (!user) return
+    if (!isUuid(req.params.id)) return reply.code(404).send({ error: 'Shoot not found.' })
+    const { outcome, note } = z.object({ outcome: z.enum(['release', 'refund_photo']), note: z.string().trim().min(3, 'Record the reason') }).parse(req.body)
+    const [shoot] = await db.select().from(shoots).where(eq(shoots.id, req.params.id))
+    if (!shoot) return reply.code(404).send({ error: 'Shoot not found.' })
+    return send(reply, await resolveDispute(deps, shoot, outcome, note, user.id)) ?? reply.send({ ok: true })
   })
 
   /** OPS-1: new supplier profiles waiting for review. */

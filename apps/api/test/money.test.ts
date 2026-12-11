@@ -216,4 +216,56 @@ describe('money journey', () => {
     await post(app, ops, `/api/ops/suppliers/${created.id}/approve`)
     expect((await app.inject({ url: '/api/supplier', headers: { cookie: newbie } })).json().status).toBe('live')
   })
+
+  it('a brand dispute stops auto-approve and holds payouts until ops decides', async () => {
+    const app = await testApp({ clock: () => new Date(`${SHOOT_DATE}T04:00:00Z`) })
+    const s = await signedShoot(app)
+    const token = (await post(app, s.producer, `/api/shoots/${s.shootId}/funding`)).json().brandLink.split('/b/')[1]
+    await post(app, undefined, `/api/dev/escrow/${token}/credit`, { amount: s.total })
+    await post(app, s.producer, `/api/shoots/${s.shootId}/start`)
+    for (const who of [s.owner, s.sameer]) {
+      const line = (await app.inject({ url: '/api/bookings', headers: { cookie: who } })).json()[0]
+      await post(app, who, `/api/bookings/${line.id}/checkin`)
+    }
+    await post(app, s.producer, `/api/shoots/${s.shootId}/wrap`)
+    const line = (await app.inject({ url: '/api/bookings', headers: { cookie: s.sameer } })).json()[0]
+    await post(app, s.sameer, `/api/bookings/${line.id}/deliver`, { link: 'https://drive.example.com/x', count: 80 })
+
+    const d = await post(app, undefined, `/api/brand/${token}/dispute`, { reason: 'Half the looks were not shot' })
+    expect(d.statusCode).toBe(200)
+    const queue = (await app.inject({ url: '/api/ops/releases', headers: { cookie: s.ops } })).json()
+    expect(queue.find((q: any) => q.supplier === 'Bandra Light Studio').state).toBe('held')
+
+    await runJobs(app.db, new Date('2026-12-25T04:00:00Z'))
+    expect((await view(app, s.producer, s.shootId)).state).toBe('delivered')
+
+    const disputes = (await app.inject({ url: '/api/ops/disputes', headers: { cookie: s.ops } })).json()
+    expect(disputes).toMatchObject([{ brand: 'Lumen Skin', by: 'Brand', reason: 'Half the looks were not shot' }])
+
+    const r = await post(app, s.ops, `/api/ops/shoots/${s.shootId}/resolve`, { outcome: 'refund_photo', note: 'Photographer agreed to refund' })
+    expect(r.statusCode).toBe(200)
+    const after = await view(app, s.producer, s.shootId)
+    expect(after.state).toBe('approved')
+    expect(after.escrow.refunded).toBe(rupees(56640))
+    expect((await app.inject({ url: '/api/ops/releases', headers: { cookie: s.ops } })).json().map((q: any) => [q.supplier, q.state])).toEqual([['Bandra Light Studio', 'queued']])
+    expect((await app.inject({ url: '/api/ops/disputes', headers: { cookie: s.ops } })).json()).toEqual([])
+  })
+
+  it('a supplier can raise a dispute on their booking, and ops releases it to pay', async () => {
+    const app = await testApp({ clock: () => new Date(`${SHOOT_DATE}T04:00:00Z`) })
+    const s = await signedShoot(app)
+    const token = (await post(app, s.producer, `/api/shoots/${s.shootId}/funding`)).json().brandLink.split('/b/')[1]
+    await post(app, undefined, `/api/dev/escrow/${token}/credit`, { amount: s.total })
+    await post(app, s.producer, `/api/shoots/${s.shootId}/start`)
+    const line = (await app.inject({ url: '/api/bookings', headers: { cookie: s.sameer } })).json()[0]
+    await post(app, s.sameer, `/api/bookings/${line.id}/checkin`)
+    await post(app, s.producer, `/api/shoots/${s.shootId}/wrap`)
+    await post(app, s.sameer, `/api/bookings/${line.id}/deliver`, { link: 'https://drive.example.com/x', count: 80 })
+    expect((await post(app, s.sameer, `/api/bookings/${line.id}/dispute`, { reason: 'Brand keeps asking for new looks' })).statusCode).toBe(200)
+    expect((await app.inject({ url: '/api/ops/disputes', headers: { cookie: s.ops } })).json()[0]).toMatchObject({ by: 'Sameer Rao' })
+
+    await post(app, s.ops, `/api/ops/shoots/${s.shootId}/resolve`, { outcome: 'release', note: 'Work matches the brief' })
+    expect((await view(app, s.producer, s.shootId)).state).toBe('approved')
+    expect((await app.inject({ url: '/api/ops/releases', headers: { cookie: s.ops } })).json().map((q: any) => q.supplier)).toEqual(['Sameer Rao'])
+  })
 })

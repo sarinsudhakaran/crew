@@ -83,6 +83,7 @@ export async function shootView(db: Db, shootId: string) {
     lines: await withShares(db, shoot.id, lines),
     contractTotal: shoot.contractTotal,
     fundingMode: shoot.fundingMode,
+    dispute: shoot.disputedAt ? { by: shoot.disputeBy, reason: shoot.disputeReason } : null,
     brandLink: shoot.brandToken ? `/b/${shoot.brandToken}` : null,
     escrow: await escrowOf(db, shoot.id),
     delivery: shoot.deliveryLink ? { link: shoot.deliveryLink, count: shoot.imageCount, changeRounds: shoot.changeRounds, changeNote: shoot.changeNote, deliveredAt: shoot.deliveredAt } : null,

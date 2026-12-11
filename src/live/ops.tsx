@@ -13,11 +13,12 @@ export function OpsHome() {
   const [queue, setQueue] = React.useState<ReleaseItem[] | null>(null)
   const [review, setReview] = React.useState<{ id: string; name: string; role: RoleId; fee: number; gstRegistered: boolean; kyc: string | null }[]>([])
   const [shootList, setShootList] = React.useState<{ id: string; brand: string; date: string; state: string; agency: string; total: number | null }[]>([])
+  const [disputes, setDisputes] = React.useState<{ shootId: string; brand: string; agency: string; date: string; by: string; reason: string; deliveryLink: string | null }[]>([])
   const [busy, setBusy] = React.useState<string | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const load = React.useCallback(async () => {
-    const [q, r, s] = await Promise.all([api.get<ReleaseItem[]>('/ops/releases'), api.get<typeof review>('/ops/suppliers'), api.get<typeof shootList>('/ops/shoots')])
-    setQueue(q); setReview(r); setShootList(s)
+    const [q, r, s, d] = await Promise.all([api.get<ReleaseItem[]>('/ops/releases'), api.get<typeof review>('/ops/suppliers'), api.get<typeof shootList>('/ops/shoots'), api.get<typeof disputes>('/ops/disputes')])
+    setQueue(q); setReview(r); setShootList(s); setDisputes(d)
   }, [])
   React.useEffect(() => { if (me && me !== 'out' && me.staff) load().catch((e) => setError(errorText(e))) }, [me, load])
   if (!me) return <Loading />
@@ -36,6 +37,27 @@ export function OpsHome() {
     <Screen label="Crew ops" account={<><InboxButton /><LogoutButton /></>} title="Releases" subtitle="Approve each payout against its evidence. Money leaves escrow only from here.">
       <div className="grid gap-8">
         {error && <Badge status="danger">{error}</Badge>}
+        {disputes.length > 0 && (
+          <section>
+            <SectionTitle>{`Open disputes (${disputes.length})`}</SectionTitle>
+            <ul className="mt-3 grid gap-3">
+              {disputes.map((d) => (
+                <Card as="li" key={d.shootId} className="p-4">
+                  <p className="text-section font-semibold">{`${d.brand} · ${d.agency}`}</p>
+                  <p className="mt-1 text-body">{`${d.by}: “${d.reason}”`}</p>
+                  <div className="mt-2 flex flex-wrap gap-3 text-button font-semibold">
+                    <Link className="underline underline-offset-4" to={`/app/ops/shoots/${d.shootId}`}>Audit log</Link>
+                    {d.deliveryLink && <a className="underline underline-offset-4" href={d.deliveryLink} target="_blank" rel="noreferrer">Images</a>}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button loading={busy === d.shootId} onClick={() => act(d.shootId, `/ops/shoots/${d.shootId}/resolve`, { outcome: 'release', note: 'Work matches the contract' })}>Pay as agreed</Button>
+                    <Button variant="outline" loading={busy === `${d.shootId}r`} onClick={() => act(`${d.shootId}r`, `/ops/shoots/${d.shootId}/resolve`, { outcome: 'refund_photo', note: 'Decided for the brand' })}>Refund the photographer’s share</Button>
+                  </div>
+                </Card>
+              ))}
+            </ul>
+          </section>
+        )}
         <section>
           <SectionTitle>{`Waiting for release (${shares.length})`}</SectionTitle>
           {shares.length === 0 ? <EmptyState icon={InboxIcon} title="Queue is clear" body="New payouts appear here when a shoot wraps or the brand approves." /> : (

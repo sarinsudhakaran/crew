@@ -77,6 +77,7 @@ export interface Booking {
   paymentScore: string
   share: { state: ShareState; checkedInAt: string | null; fee: number; gst: number } | null
   delivery: Delivery | null
+  dispute: Dispute | null
 }
 
 export interface TimelineEvent { kind: string; actor: string; text: string; at: string }
@@ -95,12 +96,15 @@ export interface BrandView {
   platformGst: number
   total: number
   fundingMode: 'bank' | 'credit' | null
+  dispute: Dispute | null
   received: number
   refunded: number
   escrow: { accountNumber: string; ifsc: string; name: string } | null
   offers: CreditOffer[]
   delivery: Delivery | null
 }
+
+export interface Dispute { by: string; reason: string }
 
 export interface CreditOffer { id: string; status: 'offered' | 'accepted' | 'declined'; nbfc: string; days: number; annualRate: number; amount: number; interest: number; totalRepayable: number; reason: string | null }
 
@@ -140,6 +144,7 @@ export interface MatchResult {
   lines?: ContractLine[]
   contractTotal?: number | null
   fundingMode?: 'bank' | 'credit' | null
+  dispute?: Dispute | null
   brandLink?: string | null
   escrow?: { accountNumber: string; ifsc: string; received: number; refunded: number } | null
   delivery?: Delivery | null

@@ -110,6 +110,10 @@ export const shoots = pgTable('shoots', {
   changeRounds: integer('change_rounds').notNull().default(0),
   changeNote: text('change_note'),
   fundingAlertSent: boolean('funding_alert_sent').notNull().default(false),
+  /** Open dispute: who raised it (Brand or the supplier's name) and why. Cleared when ops resolves it. */
+  disputeBy: text('dispute_by'),
+  disputeReason: text('dispute_reason'),
+  disputedAt: timestamp('disputed_at', { withTimezone: true }),
   createdAt: createdAt(),
 })
 

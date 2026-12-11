@@ -129,7 +129,7 @@ function Fund({ token, view, onChange }: { token: string; view: BrandView; onCha
 
 function Review({ token, view, onChange }: { token: string; view: BrandView; onChange: (v: BrandView) => void }) {
   const d = view.delivery!
-  const [asking, setAsking] = React.useState(false)
+  const [asking, setAsking] = React.useState<false | 'changes' | 'dispute'>(false)
   const [note, setNote] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -137,20 +137,23 @@ function Review({ token, view, onChange }: { token: string; view: BrandView; onC
     setBusy(true); setError(null)
     try { onChange(await api.post<BrandView>(path, body)); setAsking(false) } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
-  const waiting = !!d.changeNote
+  const waiting = !!d.changeNote || !!view.dispute
   const roundsLeft = 2 - d.changeRounds
+  if (view.dispute) return <Status view={view} />
   return (
     <Screen
       label={`${view.agency} · for ${view.brand}`}
       title={waiting ? 'Changes in progress' : 'Review your images'}
       subtitle={waiting ? `You asked: “${d.changeNote}”. You will get a new link here.` : `${d.count} images from ${view.lines.find((l) => l.stage === 'approval')?.supplier ?? 'the photographer'}. If you do nothing, they approve automatically on ${d.autoApproveAt ? new Date(d.autoApproveAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'day 3'}.`}
       footer={waiting ? undefined : asking ? {
-        primary: { label: 'Send to the photographer', onClick: () => run(`/brand/${token}/changes`, { note }), loading: busy, disabled: note.trim().length < 3 },
+        primary: asking === 'changes'
+          ? { label: 'Send to the photographer', onClick: () => run(`/brand/${token}/changes`, { note }), loading: busy, disabled: note.trim().length < 3 }
+          : { label: 'Raise the dispute', onClick: () => run(`/brand/${token}/dispute`, { reason: note }), loading: busy, disabled: note.trim().length < 5 },
         secondary: { label: 'Back', onClick: () => setAsking(false) },
-        note: error ?? `${roundsLeft} change round${roundsLeft === 1 ? '' : 's'} left.`,
+        note: error ?? (asking === 'changes' ? `${roundsLeft} change round${roundsLeft === 1 ? '' : 's'} left.` : 'Payouts stop until Crew ops decides, usually within 2 working days.'),
       } : {
         primary: { label: 'Approve the images', onClick: () => run(`/brand/${token}/approve`), loading: busy },
-        secondary: roundsLeft > 0 ? { label: 'Ask for changes', onClick: () => setAsking(true) } : undefined,
+        secondary: roundsLeft > 0 ? { label: 'Ask for changes', onClick: () => setAsking('changes') } : { label: 'Raise a dispute', onClick: () => setAsking('dispute'), danger: true },
         note: error ?? 'Approving releases the photographer’s payment from escrow.',
       }}
     >
@@ -160,7 +163,7 @@ function Review({ token, view, onChange }: { token: string; view: BrandView; onC
             Open the images <ExternalLink className="h-5 w-5" aria-hidden />
           </a>
         )}
-        {asking && <Field label="What should change?" hint="Be specific: which shots, and what to change"><Textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
+        {asking && <Field label={asking === 'changes' ? 'What should change?' : 'What went wrong?'} hint={asking === 'changes' ? 'Be specific: which shots, and what to change' : 'Crew ops reads this and the contract, then decides'}><Textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
         <Breakdown view={view} />
       </div>
     </Screen>
@@ -182,6 +185,7 @@ function Status({ view }: { view: BrandView }) {
       <div className="grid max-w-prose gap-6">
         <div className="flex flex-wrap items-center gap-2"><Badge status={st.status}>{st.label}</Badge>{view.fundingMode === 'credit' && <Badge status="info">Pay later</Badge>}</div>
         <p className="text-body">{text[view.state] ?? ''}</p>
+        {view.dispute && <Badge status="danger">{`Dispute open (${view.dispute.by}): ${view.dispute.reason}. Crew ops will decide.`}</Badge>}
         <Card className="p-4">
           <DataRow label="Received in escrow" value={<Money value={rupees(view.received)} />} />
           {view.refunded > 0 && <DataRow label="Refunded to you" value={<Money value={rupees(view.refunded)} />} />}

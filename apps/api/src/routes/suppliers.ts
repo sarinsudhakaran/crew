@@ -91,6 +91,7 @@ export function supplierRoutes(app: FastifyInstance, { db, kyc }: { db: Db; kyc:
     return reply.send(rows.map(({ l, s, agency, share }) => ({
       id: l.id, shootId: s.id, brand: s.brand, idea: s.idea, date: s.date, city: s.city, shootState: s.state,
       role: l.role, fee: l.fee, gst: l.gst, stage: l.stage, status: l.status, agency, paymentScore: scores.get(s.agencyId)!,
+      dispute: s.disputedAt ? { by: s.disputeBy, reason: s.disputeReason } : null,
       share: share ? { state: share.state, checkedInAt: share.checkedInAt, fee: share.fee, gst: share.gst } : null,
       delivery: l.stage === 'approval' && s.deliveryLink ? { link: s.deliveryLink, count: s.imageCount, changeNote: s.changeNote, changeRounds: s.changeRounds } : null,
     })))

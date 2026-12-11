@@ -187,6 +187,7 @@ function Crew({ result, onBack, onChange }: { result: MatchResult; onBack: () =>
               </div>
             )}
           </section>
+          {result.dispute && <Badge status="danger">{`Dispute open (${result.dispute.by}): ${result.dispute.reason}. Payouts are on hold until Crew ops decides.`}</Badge>}
           {result.delivery && (
             <section>
               <SectionTitle>Images</SectionTitle>
