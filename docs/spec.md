@@ -102,12 +102,13 @@ All maths sits in `packages/shared/money.ts` with unit tests that reproduce the 
 | GST on a supplier fee | 18%, when the supplier has a verified GSTIN (the demo data gives studio, photographer and gear a GSTIN, which matches the PRD example) |
 | Crew platform fee | 5% of supplier fees, plus 18% GST, invoiced to the brand |
 | Brand total | Fees + GST on fees + platform fee + its GST + agency fee line (if any) |
-| E-commerce TDS | 0.1% kept back from each payout, filed monthly |
-| GST TCS | 0.5% kept back from payouts to GST-registered suppliers, filed monthly |
-| Same-day payout fee | 2% of the payout; standard payout is free |
+| E-commerce TDS | 0.1% of the fee without GST, kept back from each payout, filed monthly |
+| GST TCS | 0.5% of the fee without GST, kept back from payouts to GST-registered suppliers, filed monthly |
+| Same-day payout fee | 2% of the net payout (after TDS and TCS); standard payout is free |
 | Cancellation inside 72 hours | Each supplier gets 50% of their fee; the rest is refunded to the brand |
 | Cancellation 72+ hours before | Full refund, including the platform fee |
 | Pay-later interest | amount × rate × days ÷ 365, rate set by the NBFC; shown with APR and total before the brand accepts |
+| Late cancellation | Inside 72 hours each supplier gets 50% of their fee, plus 18% GST on that half when they have a GSTIN; Crew keeps its fee and GST; the rest is refunded |
 | Rounding | Each line rounds to the nearest rupee; totals are sums of rounded lines |
 
 Check: the PRD crew (fees ₹1,14,000) gives ₹16,200 GST, ₹5,700 platform fee, ₹1,026 GST on it, and a brand total of ₹1,36,926. At 18%, 30 days adds ₹2,026.
