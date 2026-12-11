@@ -138,7 +138,7 @@ Build order: FND → AUTH → SUP and AGY → BRF → CON → FUN → DAY → DE
 |---|---|---|---|---|---|
 | PAY-1 | Release queue with evidence | Ops | M | P0 | Each item shows contract line, check-in time, delivery and approval; approve or hold the same working day |
 | PAY-2 | Release instruction to the escrow bank | System | M | P0 | Sent only for approved releases within the contract line |
-| PAY-3 | Choose payout speed | Supplier | S | P0 | Amount after TDS and TCS, bank last 4 digits, standard (free, 2 working days) or same day (2% fee, before 4 pm) |
+| PAY-3 | Choose payout speed | Supplier | S | P0 | Amount after TDS and GST TCS, bank last 4 digits, standard (free, 2 working days) or same day (2% fee, before 4 pm) |
 | PAY-4 | Payout status and reference | Supplier | S | P0 | "Waiting for approval", "Paying", "Paid" with the UTR in groups of 4 |
 | PAY-5 | Failed payout | Supplier, System | M | P0 | Says why; supplier fixes bank details; money stays held; retried the same working day |
 | PAY-6 | Money home | Producer, Supplier, Finance | M | P0 | Held, paid this month, waiting approval; list of shares by state |
@@ -179,10 +179,10 @@ Build order: FND → AUTH → SUP and AGY → BRF → CON → FUN → DAY → DE
 
 | ID | Story | Actor | Size | P | Acceptance criteria |
 |---|---|---|---|---|---|
-| TAX-1 | TDS and TCS kept back on each payout | System | S | P0 | 0.1% TDS on all; 0.5% TCS for GST-registered suppliers; shown on the payout screen |
+| TAX-1 | TDS and GST TCS kept back on each payout | System | S | P0 | 0.1% TDS (5% with no PAN; none for individuals with PAN under ₹5 lakh a year); 0.5% GST TCS for GST-registered suppliers; both shown on the payout screen |
 | TAX-2 | Platform fee invoice to the brand | System | S | P0 | 5% fee plus 18% GST, issued at funding |
 | TAX-3 | Supplier invoices to the brand | System | M | P1 | Generated at release on the supplier's behalf, so the brand claims GST input credit |
-| TAX-4 | Monthly TDS and TCS report | Ops | S | P1 | Per supplier, per month, ready to file |
+| TAX-4 | Monthly TDS and GST TCS report | Ops | S | P1 | Per supplier, per month, ready to file |
 
 ## NTF Notifications
 

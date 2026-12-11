@@ -52,7 +52,7 @@ All tables have `id` (UUID), `created_at`, `updated_at`. Money columns are `bigi
 | Brief | `briefs` (brand name, idea, date, city, budget, call time, looks, images, usage, raw transcript), `brief_roles` (role, need or "I already have this", pick, alternates) |
 | Shoot | `shoots` (agency, brief, studio site, state, brand link), `shoot_members` (supplier, role, fee, GST flag, persons for assistants) |
 | Contract | `contracts` (version, PDF key), `contract_lines` (one per supplier: scope, fee, GST, payment stage, cancellation terms), `signatures` (signer, verified phone, time, IP, user agent) |
-| Money | `escrow_accounts` (virtual account number, IFSC, provider ref), `inbound_payments`, `shares` (one per payee per shoot: amount, stage, state), `releases` (share, trigger, evidence, approver, decision), `payouts` (release, speed, fee, TDS, TCS, net, UTR, state, failure reason), `ledger_entries` (double entry per escrow account) |
+| Money | `escrow_accounts` (virtual account number, IFSC, provider ref), `inbound_payments`, `shares` (one per payee per shoot: amount, stage, state), `releases` (share, trigger, evidence, approver, decision), `payouts` (release, speed, fee, TDS, GST TCS, net, UTR, state, failure reason), `ledger_entries` (double entry per escrow account) |
 | Credit | `brand_credit_accounts` (NBFC, limit, limit left), `credit_offers` (tenure, rate, APR, interest, total, key fact statement PDF), `credit_drawdowns` |
 | Shoot day | `checkins` (member, time, lat/long, distance), `change_orders` (extra look: per-supplier extra pay, brand top-up, state) |
 | Delivery | `deliveries` (link, round), `approval_rounds` (round 1 or 2, decision, note, auto-approve deadline), `disputes` |
@@ -75,7 +75,7 @@ any state before live → cancelled
 | matched → contract_sent | Every needed role has a pick; total within budget or producer accepted the gap |
 | contract_sent → signed | Every contract line signed |
 | signed → funding_requested | Producer sends the brand link |
-| funding_requested → funded | Escrow credit equals the contract total (or NBFC disbursal lands) |
+| funding_requested → funded | Escrow credit is at least the contract total (or NBFC disbursal lands); any excess is refunded to the brand |
 | funded → live | Today is the shoot date |
 | live → wrapped | Producer taps "Wrap the shoot" |
 | wrapped → delivered | Photographer sends the delivery link |
@@ -91,7 +91,9 @@ pending → secured → queued → approved → paying → paid
 
 `secured` when the shoot is funded. `queued` when its trigger fires (wrap after check-in, brand approval, 3-day timer, cancellation). `approved` by the ops release approver. `paying` while the escrow bank processes it. A failed payout returns to `approved` after the supplier fixes the bank details, and the money never leaves escrow.
 
-**Payout:** `requested → processing → paid | failed`, with a same-day retry for bank-side failures.
+**Payout:** `requested → processing → paid | failed`. A bank-side failure is retried the same day. A failure caused by the supplier's account details is not retried: the share returns to `approved`, the supplier fixes the details, and a new payout is requested.
+
+Ops can approve a release only up to its contract line.
 
 ## Money rules
 
@@ -102,9 +104,9 @@ All maths sits in `packages/shared/money.ts` with unit tests that reproduce the 
 | GST on a supplier fee | 18%, when the supplier has a verified GSTIN (the demo data gives studio, photographer and gear a GSTIN, which matches the PRD example) |
 | Crew platform fee | 5% of supplier fees, plus 18% GST, invoiced to the brand |
 | Brand total | Fees + GST on fees + platform fee + its GST + agency fee line (if any) |
-| E-commerce TDS | 0.1% of the fee without GST, kept back from each payout, filed monthly |
-| GST TCS | 0.5% of the fee without GST, kept back from payouts to GST-registered suppliers, filed monthly |
-| Same-day payout fee | 2% of the net payout (after TDS and TCS); standard payout is free |
+| E-commerce TDS | 0.1% of the fee without GST, kept back from each payout, filed monthly. 5% when no PAN is on file. None for a resident individual with PAN on file while their fees through Crew stay at ₹5 lakh or below in the financial year; the payout that crosses ₹5 lakh takes full TDS |
+| GST TCS (CGST s.52, not the income-tax TCS on foreign remittances) | 0.5% of the fee without GST, kept back from payouts to GST-registered suppliers, filed monthly in GSTR-8. Crew must hold GST registration as an e-commerce operator |
+| Same-day payout fee | 2% of the net payout (after TDS and GST TCS); standard payout is free |
 | Cancellation inside 72 hours | Each supplier gets 50% of their fee; the rest is refunded to the brand |
 | Cancellation 72+ hours before | Full refund, including the platform fee |
 | Pay-later interest | amount × rate × days ÷ 365, rate set by the NBFC; shown with APR and total before the brand accepts |
@@ -115,7 +117,7 @@ Check: the PRD crew (fees ₹1,14,000) gives ₹16,200 GST, ₹5,700 platform fe
 
 ## Matching
 
-For each needed role, take verified, live suppliers in the shoot city who are free on the date. Score each one as `rating × 20 + min(jobs, 60) ÷ 2 − fee ÷ 1,000`, and pick the best. If the crew is over budget, swap the pick with the smallest score loss per rupee saved, and repeat until it fits or no cheaper supplier is left. If it still does not fit, show the cheapest crew and the gap. The function is pure and lives in `packages/shared`.
+For each needed role, take verified, live suppliers in the shoot city who are free on the date. Score each one as `rating × 20 + min(jobs, 60) ÷ 2 − fee ÷ 1,000` (fee in rupees), and pick the best. The budget is compared with the brand total (fees, GST and platform fee), not the fees alone. If the crew is over budget, swap the pick with the smallest score loss per rupee saved, and repeat until it fits or no cheaper supplier is left. If it still does not fit, show the cheapest crew and the gap. The function is pure and lives in `packages/shared`.
 
 The brief can be spoken or typed. Speech becomes text in the browser (Web Speech API). The server pulls out brand, idea, date, city, budget, call time and roles with rules first. An LLM extractor, behind the same interface, is a P1 upgrade. Every field stays editable.
 
