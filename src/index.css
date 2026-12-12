@@ -5,7 +5,9 @@
 html, body, #root { height: 100%; }
 body { @apply bg-paper font-sans text-ink antialiased; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3 { @apply font-display; }
-:focus-visible { outline: 2px solid #F5F5F4; outline-offset: 2px; border-radius: 12px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 12px; }
+.tabular { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01ms !important; } }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 

@@ -340,7 +340,7 @@ export function Project() {
             {st.stage === 'delivered' && (
               <div className="mt-3 rounded-[20px] bg-raised p-3.5">
                 <div className="grid grid-cols-5 gap-1.5" aria-hidden>
-                  {Array.from({ length: 10 }, (_, i) => <span key={i} className={cn('aspect-square rounded-lg', ['bg-lav', 'bg-peach', 'bg-mint', 'bg-sky', 'bg-butter'][i % 5])} />)}
+                  {Array.from({ length: 10 }, (_, i) => <span key={i} className={cn('aspect-square rounded-sm', ['bg-lav', 'bg-peach', 'bg-mint', 'bg-sky', 'bg-butter'][i % 5])} />)}
                 </div>
                 <p className="mt-3 flex items-center gap-2 text-[13px] text-ink-mute"><Timer className="h-4 w-4" aria-hidden />Auto-approves on {addDays(b.date, 7 + AUTO_DAYS)} if {b.brand} doesn’t respond.</p>
                 <div className="mt-2 flex flex-wrap gap-2">

@@ -101,7 +101,7 @@ export const Checkbox = ({ checked, onChange, label, className, id }: {
     <span
       aria-hidden
       className={cn(
-        'grid h-6 w-6 shrink-0 place-items-center rounded-lg border-2 transition peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2',
+        'grid h-6 w-6 shrink-0 place-items-center rounded-sm border-2 transition peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2',
         checked ? 'border-ink bg-ink text-onink' : 'border-line bg-surface',
       )}
     >

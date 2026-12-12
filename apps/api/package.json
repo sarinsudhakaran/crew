@@ -1,0 +1,26 @@
+{
+  "name": "@crew/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "db:generate": "node scripts/drizzle-kit.mjs generate",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/static": "^8.3.0",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.9",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "zod": "^3.25.76"
+  }
+}

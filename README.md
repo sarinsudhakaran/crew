@@ -12,6 +12,7 @@ GST/TDS rates are illustrative sample values.
 - **Voice brief (step 1):** uses the browser's Web Speech API (Chrome, Edge, Safari). The transcript is parsed in the browser (`src/lib/voice.ts`) for idea, date, city, budget, script status and roles, then the best-ranked free people are picked and swapped for cheaper ones until the team fits the budget. Browsers without speech support get a typed fallback and a sample brief.
 - Dark UI inspired by a team-management concept: radial tick charts, stat tiles, outlined pill tags.
 - `/screens` shows every screen side by side with seeded state.
+- `/components` shows the Crew UI component library (`src/ui`). See `docs/design-system.md`.
 
 ## Run
 
@@ -20,4 +21,19 @@ npm install
 npm run dev
 ```
 
-Build with `npm run build` (output in `dist`). `vercel.json` rewrites all routes to `index.html`.
+Check with `npm run typecheck`, `npm test` and `npm run audit:ui`. Build with `npm run build` (output in `dist`). `vercel.json` rewrites all routes to `index.html`.
+
+## API
+
+```bash
+npm run dev -w @crew/api          # http://localhost:4000, in-process Postgres in apps/api/.data
+SEED_DEMO=1 OTP_FIXED_CODE=123456 npm run dev -w @crew/api   # with the Mumbai demo suppliers and a fixed login code
+npm run db:generate -w @crew/api  # after changing apps/api/src/schema.ts
+```
+
+| Variable | Use |
+|---|---|
+| `DATABASE_URL` | `postgres://…` in production; a folder path or `memory://` uses in-process Postgres |
+| `COOKIE_SECRET` | 32+ characters; required when `NODE_ENV=production` |
+| `SEED_DEMO=1` | Adds the 45 Mumbai demo suppliers to an empty database |
+| `OTP_FIXED_CODE` | Demo only: every login code is this value. Remove once a real SMS vendor is connected |

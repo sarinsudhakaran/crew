@@ -1,38 +1,55 @@
 import containerQueries from '@tailwindcss/container-queries'
+import plugin from 'tailwindcss/plugin'
+import { createRequire } from 'node:module'
+
+const tokens = createRequire(import.meta.url)('./src/ui/tokens.json')
+
+// Resolve "{name}" references so every token is a plain value.
+const resolve = (v) => (typeof v === 'string' && v.startsWith('{') ? resolve(tokens.color[v.slice(1, -1)]) : v)
+const color = Object.fromEntries(Object.entries(tokens.color).map(([k, v]) => [k, resolve(v)]))
+
+// The same tokens as CSS variables, for SVG strokes and anything outside Tailwind.
+const cssVars = {
+  ...Object.fromEntries(Object.entries(color).map(([k, v]) => [`--${k}`, v])),
+  ...Object.fromEntries(Object.entries(tokens.space).map(([k, v]) => [`--space-${k}`, v])),
+  ...Object.fromEntries(Object.entries(tokens.radius).map(([k, v]) => [`--radius-${k}`, v])),
+  '--target-min': tokens.size.target,
+  '--control-h': tokens.size.control,
+  '--button-lg-h': tokens.size['button-lg'],
+  '--content-max': tokens.size.content,
+  '--prose-max': tokens.size.prose,
+  '--shadow-card': tokens.shadow.card,
+  '--font-display': tokens.font.display,
+  '--font-text': tokens.font.text,
+}
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Red Hat Display"', 'system-ui', 'sans-serif'],
-        sans: ['"Red Hat Text"', 'system-ui', 'sans-serif'],
+        display: tokens.font.display.split(', '),
+        text: tokens.font.text.split(', '),
+        sans: tokens.font.text.split(', '),
       },
+      fontSize: tokens.type,
       colors: {
-        // foreground (text, primary buttons)
-        ink: { DEFAULT: '#F5F5F4', soft: '#DADAD8', mute: '#8E8E93', faint: '#5C5C62' },
-        onink: '#0A0A0A',
-        // surfaces
-        paper: '#0A0A0A',
-        page: '#3A3A3C',
-        surface: '#171718',
-        raised: '#242426',
-        line: '#2E2E31',
-        // accents from the reference
-        sage: { DEFAULT: '#7FC897', soft: '#CFE6C8' },
-        rose: '#E8697F',
-        tan: '#A88A6E',
-        lime: { DEFAULT: '#7FC897', deep: '#6AB683' },
-        // tinted dark tiles
-        lav: '#222128',
-        peach: '#27221E',
-        mint: '#1C2620',
-        sky: '#1D222B',
-        butter: '#28251B',
+        ...color,
+        // Names the first prototype used. New code uses the token names above.
+        lime: { DEFAULT: color.sage, deep: color['sage-deep'] },
+        lav: color['tile-lav'],
+        peach: color['tile-peach'],
+        mint: color['tile-mint'],
+        sky: color['tile-sky'],
+        butter: color['tile-butter'],
       },
-      borderRadius: { xl2: '20px', xl3: '28px' },
-      boxShadow: { card: '0 1px 0 rgba(255,255,255,.03) inset' },
+      spacing: { target: tokens.size.target, control: tokens.size.control, 'button-lg': tokens.size['button-lg'] },
+      maxWidth: { content: tokens.size.content, prose: tokens.size.prose },
+      borderRadius: { ...tokens.radius, xl2: '20px', xl3: '28px' },
+      boxShadow: { card: tokens.shadow.card },
+      transitionDuration: { fast: tokens.motion.fast },
     },
   },
-  plugins: [containerQueries],
+  plugins: [containerQueries, plugin(({ addBase }) => addBase({ ':root': cssVars }))],
 }
